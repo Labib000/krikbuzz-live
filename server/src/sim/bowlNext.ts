@@ -1,0 +1,76 @@
+import type { BallMessage } from '@krikbuzz/shared';
+import { eq } from 'drizzle-orm';
+import type { Db } from '../db/client.js';
+import { balls, matches } from '../db/schema.js';
+import { templateLine } from './commentary.js';
+import { bowl, newInnings, type Rng, toScore } from './engine.js';
+import { TEAMS } from './teams.js';
+
+type BallRow = typeof balls.$inferSelect;
+
+/** Database row → the JSON that fans receive. */
+export function toBallMessage(row: BallRow): BallMessage {
+  return {
+    type: 'ball',
+    matchId: row.matchId,
+    seq: row.seq,
+    innings: row.innings,
+    over: row.over,
+    legalBall: row.legalBall,
+    batter: row.batter,
+    nonStriker: row.nonStriker,
+    bowler: row.bowler,
+    runs: row.runs,
+    batRuns: row.batRuns,
+    extras: row.extras,
+    extraType: row.extraType,
+    isLegal: row.isLegal,
+    wicket: row.wicket,
+    score: toScore({
+      runs: row.scoreRuns,
+      wickets: row.scoreWickets,
+      legalBalls: row.scoreLegalBalls,
+      target: row.target,
+    }),
+    commentary: row.commentary,
+    commentarySource: row.commentarySource,
+    ts: row.createdAt.toISOString(),
+  };
+}
+
+/** Creates the match the first time the server ever runs. */
+export async function ensureMatch(db: Db, matchId: string) {
+  await db
+    .insert(matches)
+    .values({ id: matchId, teamA: TEAMS.A.name, teamB: TEAMS.B.name, state: newInnings(1, null) })
+    .onConflictDoNothing();
+}
+
+/**
+ * Bowls and stores one ball. The state is read from the database every time, so
+ * nothing is lost in a restart. The ball and the new state are saved in one
+ * transaction: both are stored, or neither is.
+ */
+export async function bowlNext(db: Db, matchId: string, rng: Rng = Math.random): Promise<BallMessage> {
+  return db.transaction(async (tx) => {
+    // FOR UPDATE locks the row, so a second caller waits here and then sees the new seq.
+    const [match] = await tx.select().from(matches).where(eq(matches.id, matchId)).for('update');
+    if (!match?.state) throw new Error(`Match ${matchId} is not set up`);
+
+    const { delivery, next } = bowl(match.state, rng);
+    const seq = match.lastSeq + 1;
+    const [row] = await tx
+      .insert(balls)
+      .values({
+        ...delivery,
+        matchId,
+        seq,
+        commentary: templateLine(delivery),
+        commentarySource: 'template',
+        createdAt: new Date(),
+      })
+      .returning();
+    await tx.update(matches).set({ lastSeq: seq, state: next }).where(eq(matches.id, matchId));
+    return toBallMessage(row!);
+  });
+}

@@ -4,10 +4,15 @@ import { loadConfig } from './config.js';
 import { createDb } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import { logger } from './lib/logger.js';
+import { createRedis } from './lib/redis.js';
+import { Simulator } from './sim/runner.js';
 
 const config = loadConfig();
-const { pool } = createDb(config.DATABASE_URL);
+const { pool, db } = createDb(config.DATABASE_URL);
 await runMigrations(pool);
+const redis = createRedis(config.REDIS_URL);
+const simulator = new Simulator(db, redis, 'demo');
+await simulator.start();
 
 // The WebSocket hub will attach to this same HTTP server on /ws.
 const server = createServer(createApp());
@@ -21,7 +26,10 @@ async function shutdown(signal: string) {
   logger.info(`${signal} received, shutting down`);
   // If something hangs, exit anyway.
   setTimeout(() => process.exit(1), 5000).unref();
+  // First, so another instance can take over bowling straight away.
+  await simulator.stop();
   await new Promise((resolve) => server.close(resolve));
+  redis.disconnect();
   await pool.end();
   process.exit(0);
 }

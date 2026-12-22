@@ -13,6 +13,7 @@ import {
   timestamp,
   unique,
 } from 'drizzle-orm/pg-core';
+import type { MatchState } from '../sim/engine.js';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
@@ -40,8 +41,8 @@ export const matches = pgTable('matches', {
   status: text('status').$type<'live'>().notNull().default('live'),
   // Highest seq stored in `balls`. Updated in the same transaction as the ball.
   lastSeq: integer('last_seq').notNull().default(0),
-  // Everything the simulator needs to carry on after a restart. Typed in the simulator step.
-  state: jsonb('state'),
+  // Everything the simulator needs to bowl the next ball, so a restart carries on where it stopped.
+  state: jsonb('state').$type<MatchState>(),
   createdAt: createdAt(),
 });
 
