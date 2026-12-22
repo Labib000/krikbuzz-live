@@ -4,9 +4,18 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { chaseText, inningsLabel } from '@/lib/cricket'
 
-export function Scoreboard({ match, balls }: { match: MatchDetail; balls: BallMessage[] }) {
-  const { score } = match
+interface Props {
+  match: MatchDetail
+  balls: BallMessage[]
+  isLive: boolean
+}
+
+export function Scoreboard({ match, balls, isLive }: Props) {
+  // Every ball carries the score after it, so the newest ball is always the current score.
   const lastBall = balls.at(-1)
+  const score = lastBall?.score ?? match.score
+  const innings = lastBall?.innings ?? match.innings
+  const battingTeam = innings % 2 === 1 ? match.teamA : match.teamB
   const thisOver = balls.filter((b) => b.innings === lastBall?.innings && b.over === lastBall.over)
   const chase = chaseText(score)
 
@@ -14,12 +23,12 @@ export function Scoreboard({ match, balls }: { match: MatchDetail; balls: BallMe
     <Card>
       <CardContent className="grid gap-4">
         <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
-          <span>{inningsLabel(match.innings)}</span>
-          <Badge>Live</Badge>
+          <span>{inningsLabel(innings)}</span>
+          <Badge variant={isLive ? 'default' : 'outline'}>{isLive ? 'Live' : 'Offline'}</Badge>
         </div>
 
         <div>
-          <h2 className="text-lg font-semibold">{match.battingTeam}</h2>
+          <h2 className="text-lg font-semibold">{battingTeam}</h2>
           <p className="flex flex-wrap items-baseline gap-x-3">
             <span className="text-5xl font-bold tabular-nums">
               {score.runs}/{score.wickets}

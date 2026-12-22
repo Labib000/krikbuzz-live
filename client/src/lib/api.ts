@@ -1,4 +1,4 @@
-import type { ApiError, BallMessage, MatchDetail } from '@krikbuzz/shared'
+import type { ApiError, MatchDetail } from '@krikbuzz/shared'
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`/api${path}`, { signal })
@@ -11,6 +11,3 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export const getMatch = (id: string, signal?: AbortSignal) => getJson<MatchDetail>(`/matches/${id}`, signal)
-
-export const getBalls = async (id: string, since: number, signal?: AbortSignal) =>
-  (await getJson<{ balls: BallMessage[] }>(`/matches/${id}/balls?since=${since}`, signal)).balls

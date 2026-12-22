@@ -6,6 +6,7 @@ import { runMigrations } from './db/migrate.js';
 import { logger } from './lib/logger.js';
 import { createRedis } from './lib/redis.js';
 import { Simulator } from './sim/runner.js';
+import { MatchHub } from './ws/hub.js';
 
 const config = loadConfig();
 const { pool, db } = createDb(config.DATABASE_URL);
@@ -14,8 +15,11 @@ const redis = createRedis(config.REDIS_URL);
 const simulator = new Simulator(db, redis, 'demo');
 await simulator.start();
 
-// The WebSocket hub will attach to this same HTTP server on /ws.
 const server = createServer(createApp({ db }));
+// The WebSocket hub shares this HTTP server, on /ws.
+const subscriber = createRedis(config.REDIS_URL);
+const hub = new MatchHub(db, subscriber);
+await hub.start(server);
 server.listen(config.PORT, () => logger.info(`server listening on port ${config.PORT}`));
 
 // Railway sends SIGTERM before replacing the server on each deploy.
@@ -28,8 +32,10 @@ async function shutdown(signal: string) {
   setTimeout(() => process.exit(1), 5000).unref();
   // First, so another instance can take over bowling straight away.
   await simulator.stop();
+  await hub.close();
   await new Promise((resolve) => server.close(resolve));
   redis.disconnect();
+  subscriber.disconnect();
   await pool.end();
   process.exit(0);
 }

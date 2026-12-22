@@ -22,6 +22,7 @@ npm run dev               # server :4000, client :5173
 |---|---|
 | `npm run dev` | shared (watch) + server + client |
 | `npm test` | server tests (vitest + supertest); needs `infra:up`, uses its own `krikbuzz_test` database |
+| `npm run load-test -w server -- <url> <seconds>` | 50 fans, 10 of them reconnecting; checks that nothing is missed and every delay is under 1 s |
 | `npm run typecheck` | type-check all packages |
 | `npm run db:generate` | generate a migration from `server/src/db/schema.ts` |
 | `npm run db:migrate` | apply migrations by hand (the server also applies them at startup) |
@@ -36,6 +37,12 @@ Errors are always `{ "error": "message" }`.
 | `GET /api/matches` | `{ "matches": [...] }` with the current score |
 | `GET /api/matches/:id` | one match plus `scorecard` for the innings of the current match |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ "balls": [...] }`: every ball after `seq`, in order. `since` defaults to 0; a bad value is a 400 |
+
+### WebSocket
+Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first, in order, followed by live balls.
+- Each ball is one JSON message with the shape below, sent once.
+- Without `since`, only live balls are sent.
+- A bad `since` or missing `matchId` is refused with 400, an unknown match with 404.
 
 ### Ball
 ```json
@@ -56,3 +63,9 @@ Errors are always `{ "error": "message" }`.
 - The `demo` match loops forever: 20 overs a side, one ball every 2.5 s, fictional teams.
 - Each ball and the new match state are saved in one transaction, then published on Redis. A restart resumes from the database.
 - With several server instances, a Redis lock picks the one that bowls. If it crashes, another takes over after about 5 s.
+
+## How realtime works
+- Each ball is saved to Postgres, then published on Redis. Every server instance passes it on to its own fans.
+- On connect, the server holds live balls, replays the missed ones from Postgres, then sends the held ones and skips duplicates by `seq`.
+- Redis pub/sub can lose a message. If an instance sees a jump in `seq`, it loads the missing balls from Postgres.
+- The browser reconnects by itself with its last `seq`, waiting a little longer (with a random part) after each failure.

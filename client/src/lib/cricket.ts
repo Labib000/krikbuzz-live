@@ -16,10 +16,12 @@ export function ballLabel(ball: BallMessage): { short: string; spoken: string } 
   return { short: String(ball.runs), spoken: ball.runs === 1 ? '1 run' : `${ball.runs} runs` }
 }
 
-/** "Need 45 from 30 balls", or null when nobody is chasing. */
+/** "Need 45 runs from 30 balls", the result once it is decided, or null when nobody is chasing. */
 export function chaseText(score: Score) {
   if (score.target === null) return null
   const runs = score.target - score.runs
   const balls = 120 - score.legalBalls
+  if (runs <= 0) return 'Chase complete!'
+  if (balls === 0 || score.wickets === 10) return runs === 1 ? 'Match tied' : `Fell short by ${runs - 1} ${runs === 2 ? 'run' : 'runs'}`
   return `Need ${runs} ${runs === 1 ? 'run' : 'runs'} from ${balls} ${balls === 1 ? 'ball' : 'balls'}`
 }
