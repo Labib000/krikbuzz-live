@@ -1,4 +1,4 @@
-import type { AuthResponse, PublicUser } from '@krikbuzz/shared';
+import { type AuthResponse, AVATARS, type PublicUser } from '@krikbuzz/shared';
 import { eq } from 'drizzle-orm';
 import { Router } from 'express';
 import type { Redis } from 'ioredis';
@@ -19,6 +19,8 @@ const signupSchema = z.object({
   email,
   password: z.string().min(6, 'Use at least 6 characters').max(128, 'Use at most 128 characters'),
   name: z.string().trim().min(1, 'Enter your name').max(50, 'Use at most 50 characters'),
+  // May be left out or null.
+  avatar: z.enum(AVATARS, 'Choose one of the pictures').nullish(),
 });
 const loginSchema = z.object({ email, password: z.string().min(1, 'Enter your password').max(128) });
 
@@ -29,7 +31,13 @@ export function createAuthRouter(db: Db, redis: Redis, jwtSecret: string) {
   const reply = (user: typeof users.$inferSelect): AuthResponse => ({
     token: signToken(user.id, jwtSecret),
     // Fields are listed one by one so the password hash can never slip out.
-    user: { id: user.id, email: user.email, name: user.name, role: user.role } satisfies PublicUser,
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      avatar: user.avatar,
+    } satisfies PublicUser,
   });
 
   router.post('/signup', async (req, res) => {
@@ -38,7 +46,7 @@ export function createAuthRouter(db: Db, redis: Redis, jwtSecret: string) {
     // The unique email in the database decides, so two signups at the same moment can't both succeed.
     const [user] = await db
       .insert(users)
-      .values({ email: input.email, name: input.name, passwordHash })
+      .values({ email: input.email, name: input.name, passwordHash, avatar: input.avatar })
       .onConflictDoNothing()
       .returning();
     if (!user) throw new HttpError(409, 'This email already has an account');

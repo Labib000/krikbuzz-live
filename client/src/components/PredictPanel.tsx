@@ -1,32 +1,49 @@
-import type { BallMessage, Bucket, Prediction } from '@krikbuzz/shared'
-import { CircleAlert, Lock } from 'lucide-react'
-import * as m from 'motion/react-m'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import type { BallMessage, Bucket, LeaderboardRow } from '@krikbuzz/shared'
+import { CircleAlert, Trophy } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { toast } from 'sonner'
 import { useAuth } from '@/auth/context'
 import { BucketChoices } from '@/components/BucketChoices'
 import { Panel } from '@/components/Panel'
+import { RecentResults } from '@/components/RecentResults'
+import { Ticket } from '@/components/Ticket'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getMyPredictions, predict, RequestError } from '@/lib/api'
+import { overKey, useMyPredictions, useVotes } from '@/hooks/use-my-predictions'
+import { predict } from '@/lib/api'
 import { nextOver } from '@/lib/cricket'
+import { countVotes, ordinal } from '@/lib/predictions'
 import { cn } from '@/lib/utils'
 
-export function PredictPanel({ matchId, lastBall }: { matchId: string; lastBall: BallMessage | undefined }) {
+interface Props {
+  matchId: string
+  balls: BallMessage[]
+  leaderboard: LeaderboardRow[] | null
+}
+
+export function PredictPanel({ matchId, balls, leaderboard }: Props) {
   const { user, loading } = useAuth()
+  const lastBall = balls.at(-1)
   const over = lastBall ? nextOver(lastBall).over : null
+  const myRow = leaderboard?.find((row) => row.userId === user?.id)
   return (
     <Panel
       title={over ? `Predict over ${over}` : 'Predict the next over'}
-      aside={over === 1 && <span className="text-sm text-muted-foreground">Next innings</span>}
+      aside={
+        myRow && (
+          <p className="flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap tabular-nums">
+            <Trophy className="size-4 text-six-text" aria-hidden="true" />
+            <span className="sr-only">You have </span>
+            {myRow.points} pts, {ordinal(myRow.rank)}
+          </p>
+        )
+      }
       bodyClassName="grid gap-3"
     >
-      <p className="text-sm text-muted-foreground">How many runs, extras included?</p>
       <Countdown lastBall={lastBall} />
       {user && lastBall ? (
         // The key starts fresh when a different fan logs in.
-        <PredictForm key={user.id} matchId={matchId} lastBall={lastBall} />
+        <PredictForm key={user.id} matchId={matchId} balls={balls} lastBall={lastBall} />
       ) : (
         <>
           <BucketChoices over={over} />
@@ -39,7 +56,7 @@ export function PredictPanel({ matchId, lastBall }: { matchId: string; lastBall:
           )}
         </>
       )}
-      <p className="text-xs text-muted-foreground">10 points if you’re right, 3 if you’re one group away.</p>
+      <p className="text-xs text-muted-foreground">Extras count. 10 points if you’re right, 3 if you’re one group away.</p>
     </Panel>
   )
 }
@@ -48,18 +65,20 @@ export function PredictPanel({ matchId, lastBall }: { matchId: string; lastBall:
 function Countdown({ lastBall }: { lastBall: BallMessage | undefined }) {
   // Wides and no-balls don't count, so this only goes down on legal balls.
   const ballsLeft = !lastBall || lastBall.endsOver ? 0 : 6 - lastBall.legalBall
+  const isLastChance = lastBall !== undefined && ballsLeft === 0
   let text = 'Waiting for the first ball'
-  if (lastBall) {
-    text = ballsLeft === 0 ? 'Locks on the next ball' : `${ballsLeft} ${ballsLeft === 1 ? 'ball' : 'balls'} left in over ${lastBall.over}`
-  }
+  if (lastBall) text = isLastChance ? 'Locks next ball' : `${ballsLeft} ${ballsLeft === 1 ? 'ball' : 'balls'} left to pick`
   return (
-    <div className="flex items-center justify-between gap-3 text-sm">
-      <p className="tabular-nums">{text}</p>
-      <div aria-hidden="true" className="flex gap-1">
+    <div className="grid gap-2">
+      <div className="flex justify-between gap-3 text-sm whitespace-nowrap">
+        <p>{lastBall && nextOver(lastBall).innings !== lastBall.innings ? 'Next innings' : 'How many runs?'}</p>
+        <p className={cn('font-semibold tabular-nums', isLastChance ? 'text-six-text' : 'text-primary')}>{text}</p>
+      </div>
+      <div aria-hidden="true" className="grid grid-cols-6 gap-1">
         {[1, 2, 3, 4, 5, 6].map((ball) => (
           <span
             key={ball}
-            className={cn('size-2 rounded-full transition-colors', ball > 6 - ballsLeft ? 'bg-primary' : 'border border-input')}
+            className={cn('h-1.5 rounded-full transition-colors', ball <= ballsLeft ? 'bg-primary' : isLastChance ? 'bg-six' : 'bg-input/40')}
           />
         ))}
       </div>
@@ -67,50 +86,16 @@ function Countdown({ lastBall }: { lastBall: BallMessage | undefined }) {
   )
 }
 
-const keyOf = (p: { innings: number; over: number }) => `${p.innings}.${p.over}`
-
-function PredictForm({ matchId, lastBall }: { matchId: string; lastBall: BallMessage }) {
-  const { logout } = useAuth()
-  /** Newest first. Null until it has loaded. */
-  const [mine, setMine] = useState<Prediction[] | null>(null)
+function PredictForm({ matchId, balls, lastBall }: { matchId: string; balls: BallMessage[]; lastBall: BallMessage }) {
+  const { mine, justScored, add, refresh } = useMyPredictions(matchId, lastBall)
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState<Bucket | null>(null)
-  /** The over that got its points a moment ago. */
-  const [justScored, setJustScored] = useState<string | null>(null)
-  // The overs we have seen without points. Only these get a pop-up, so old results after a reload don't.
-  const waiting = useRef(new Set<string>())
 
   const target = nextOver(lastBall)
-  /** The last over that has ended, e.g. "13.7". A change means there may be new points. */
-  const endedOver = `${lastBall.innings}.${lastBall.endsOver ? lastBall.over : lastBall.over - 1}`
-
-  const refresh = useCallback(
-    (signal?: AbortSignal) =>
-      getMyPredictions(matchId, signal).then(
-        (predictions) => {
-          setMine(predictions)
-          for (const prediction of predictions) {
-            const key = keyOf(prediction)
-            if (prediction.status === 'pending') waiting.current.add(key)
-            else if (waiting.current.delete(key) && prediction.status === 'scored') {
-              showPoints(prediction)
-              setJustScored(key)
-            }
-          }
-        },
-        (err: unknown) => {
-          // The login has expired. For any other error, the points show up after the next over instead.
-          if (err instanceof RequestError && err.status === 401) logout()
-        },
-      ),
-    [matchId, logout],
-  )
-  useEffect(() => {
-    // The server scores an over together with its last ball, so the points are ready when that ball arrives.
-    const abort = new AbortController()
-    void refresh(abort.signal)
-    return () => abort.abort()
-  }, [refresh, endedOver])
+  const chosen = mine?.find((p) => overKey(p) === overKey(target))
+  const votes = useVotes(matchId, chosen, false)
+  // The ticket follows the over being bowled. Between two overs, that is already the next one.
+  const current = lastBall.endsOver ? target : lastBall
 
   // An error is about one over, and the next one is open within seconds.
   useEffect(() => {
@@ -119,16 +104,11 @@ function PredictForm({ matchId, lastBall }: { matchId: string; lastBall: BallMes
     return () => clearTimeout(timer)
   }, [error])
 
-  const chosen = mine?.find((p) => keyOf(p) === keyOf(target))?.bucket
-
   async function choose(bucket: Bucket) {
     setSending(bucket)
     setError(null)
     try {
-      const saved = await predict(matchId, { ...target, bucket })
-      waiting.current.add(keyOf(saved))
-      // A refresh may have brought it already, so remove it before adding it.
-      setMine((old) => [saved, ...(old ?? []).filter((p) => keyOf(p) !== keyOf(saved))])
+      add(await predict(matchId, { ...target, bucket }))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong')
       void refresh() // Perhaps it was already predicted in another tab.
@@ -136,11 +116,23 @@ function PredictForm({ matchId, lastBall }: { matchId: string; lastBall: BallMes
     setSending(null)
   }
 
+  let message = 'Pick one. You can’t change it afterwards.'
+  if (sending) message = `Locking in ${sending}…`
+  if (chosen) message = `${chosen.bucket} is locked in for over ${target.over}.`
+
   return (
     <>
-      <BucketChoices over={target.over} chosen={chosen} sending={sending !== null} onChoose={choose} />
+      <BucketChoices
+        // Starts fresh once the picks have loaded, so the ball doesn't travel again for an old one.
+        key={mine === null ? 'loading' : 'ready'}
+        over={target.over}
+        chosen={chosen?.bucket}
+        sending={sending}
+        votes={votes}
+        onChoose={choose}
+      />
       {/* As tall as two lines of text, so the panel keeps its height whatever it says. */}
-      <div className="flex min-h-11 items-center text-sm">
+      <div className="flex min-h-10 items-center text-sm">
         <div role="alert">
           {error && (
             <p className="flex gap-2 text-destructive-foreground">
@@ -150,89 +142,30 @@ function PredictForm({ matchId, lastBall }: { matchId: string; lastBall: BallMes
           )}
         </div>
         <div role="status">
-          {!error && chosen && (
-            <p className="flex gap-2 font-medium text-primary">
-              <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              {chosen} is locked in for over {target.over}.
-            </p>
-          )}
-          {!error && !chosen && (
-            <p className="text-muted-foreground">
-              {sending ? `Locking in ${sending}…` : 'Choose one. You can’t change it afterwards.'}
+          {!error && (
+            <p className={chosen ? 'font-medium text-primary' : 'text-muted-foreground'}>
+              {message}
+              {votes && <span className="font-normal text-muted-foreground"> {voteCount(countVotes(votes))}</span>}
             </p>
           )}
         </div>
       </div>
-      <MyPredictions mine={mine} lastBall={lastBall} justScored={justScored} />
+      {mine === null ? (
+        <Skeleton className="h-54" />
+      ) : (
+        <>
+          <Ticket
+            matchId={matchId}
+            over={current.over}
+            hasStarted={!lastBall.endsOver}
+            balls={lastBall.endsOver ? [] : balls.filter((ball) => overKey(ball) === overKey(current))}
+            prediction={mine.find((p) => overKey(p) === overKey(current) && p.status === 'pending')}
+          />
+          <RecentResults mine={mine} justScored={justScored} />
+        </>
+      )}
     </>
   )
 }
 
-function showPoints({ over, points }: Prediction) {
-  const title = `Over ${over}: ${points} points`
-  if (points === 10) toast.success(title, { description: 'You got it exactly right.' })
-  else if (points === 3) toast(title, { description: 'So close: one group away.' })
-  else toast(title, { description: 'Not this time. Try the next over.' })
-}
-
-interface MyPredictionsProps {
-  mine: Prediction[] | null
-  lastBall: BallMessage
-  justScored: string | null
-}
-
-/** The prediction for the over being bowled now (or up next, between overs), and the latest results. */
-function MyPredictions({ mine, lastBall, justScored }: MyPredictionsProps) {
-  const current = lastBall.endsOver ? nextOver(lastBall) : lastBall
-  const pending = mine?.find((p) => keyOf(p) === keyOf(current) && p.status === 'pending')
-  const results = mine?.filter((p) => p.status !== 'pending').slice(0, 3)
-  return (
-    <div className="border-t pt-3 text-sm">
-      <h3 className="text-muted-foreground">Your predictions</h3>
-      {/* Always room for four rows, so nothing moves when results come in. */}
-      <div className="min-h-36">
-        {mine === null && <Skeleton className="mt-2 h-32" />}
-        {mine && (
-          <p className="flex h-9 items-center gap-3">
-            <span className="w-16 tabular-nums">Over {current.over}</span>
-            {pending && <span className="font-display text-base font-semibold">{pending.bucket}</span>}
-            <span className="ml-auto text-muted-foreground">
-              {!pending && 'No prediction'}
-              {pending && (lastBall.endsOver ? 'Up next' : 'Being bowled now')}
-            </span>
-          </p>
-        )}
-        {results?.length === 0 && <p className="border-t py-2 text-muted-foreground">Your results will show here.</p>}
-        <ul>
-          {results?.map((p) => (
-            <li key={keyOf(p)} className="relative flex h-9 items-center gap-3 border-t">
-              {keyOf(p) === justScored && (
-                <m.span
-                  initial={{ opacity: 0.25 }}
-                  animate={{ opacity: 0 }}
-                  transition={{ duration: 2, ease: 'easeOut' }}
-                  className="pointer-events-none absolute inset-x-[-0.5rem] inset-y-0 rounded-sm bg-six"
-                />
-              )}
-              <span className="w-16 tabular-nums">Over {p.over}</span>
-              <span className="font-display text-base font-semibold">{p.bucket}</span>
-              {p.innings !== current.innings && (
-                <span className="text-xs text-muted-foreground">{p.innings === current.innings - 1 ? 'Last innings' : 'Earlier'}</span>
-              )}
-              <Result prediction={p} />
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  )
-}
-
-function Result({ prediction: { status, points } }: { prediction: Prediction }) {
-  if (status === 'void') return <span className="ml-auto text-muted-foreground">Not bowled</span>
-  return (
-    <span className={cn('ml-auto tabular-nums', points === 10 && 'font-semibold text-six-text', !points && 'text-muted-foreground')}>
-      {points} points
-    </span>
-  )
-}
+const voteCount = (count: number) => (count === 1 ? 'You’re the first to vote.' : `${count} fans have voted.`)

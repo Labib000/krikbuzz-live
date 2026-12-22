@@ -7,10 +7,13 @@ import {
   type InningsCard,
   type MatchDetail,
 } from '@krikbuzz/shared'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Panel } from '@/components/Panel'
+import { PlayerPhoto } from '@/components/PlayerPhoto'
+import { TeamCrest } from '@/components/TeamCrest'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { inningsLabel, teamBatting } from '@/lib/cricket'
+import { teamInfo } from '@/lib/teams'
 
 /** Runs per 100 balls faced, or a dash before the first ball. */
 function strikeRate({ runs, balls }: BattingRow) {
@@ -43,7 +46,7 @@ export function ScorecardPanel({ match, balls }: { match: MatchDetail; balls: Ba
   return (
     <Panel
       title="Scorecard"
-      aside={<span className="text-sm text-muted-foreground">{inningsLabel(shown)}</span>}
+      aside={<span className="text-xs whitespace-nowrap text-muted-foreground min-[22.5rem]:text-sm">{inningsLabel(shown)}</span>}
     >
       <Tabs value={String(shown)} onValueChange={(value) => setPicked(Number(value))} className="gap-4">
         <TabsList aria-label="Innings" className="h-auto w-full p-1">
@@ -51,9 +54,11 @@ export function ScorecardPanel({ match, balls }: { match: MatchDetail; balls: Ba
             <TabsTrigger
               key={innings}
               value={String(innings)}
-              className="h-11 min-w-0 px-1 leading-tight whitespace-normal text-muted-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-border dark:data-[state=active]:bg-card"
+              className="h-11 min-w-0 gap-2 text-muted-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-border dark:data-[state=active]:bg-card"
             >
-              {teamBatting(match, innings)}
+              <TeamCrest team={teamBatting(match, innings)} className="h-7" />
+              <span aria-hidden="true">{teamInfo(teamBatting(match, innings)).short}</span>
+              <span className="sr-only">{teamBatting(match, innings)}</span>
             </TabsTrigger>
           ))}
         </TabsList>
@@ -61,7 +66,7 @@ export function ScorecardPanel({ match, balls }: { match: MatchDetail; balls: Ba
           const card = cardFor(innings)
           return (
             <TabsContent key={innings} value={String(innings)} className="rounded-sm focus-visible:ring-2 focus-visible:ring-ring">
-              {card ? <Innings card={card} /> : <NotStarted team={teamBatting(match, innings)} isSecond={innings > first} />}
+              {card ? <Innings card={card} bowlingTeam={teamBatting(match, innings + 1)} /> : <NotStarted team={teamBatting(match, innings)} isSecond={innings > first} />}
             </TabsContent>
           )
         })}
@@ -81,7 +86,7 @@ function NotStarted({ team, isSecond }: { team: string; isSecond: boolean }) {
   )
 }
 
-function Innings({ card }: { card: InningsCard }) {
+function Innings({ card, bowlingTeam }: { card: InningsCard; bowlingTeam: string }) {
   const { score } = card
   return (
     <div className="grid gap-6">
@@ -101,10 +106,11 @@ function Innings({ card }: { card: InningsCard }) {
           {card.batting.map((row) => (
             <tr key={row.player} className="border-b">
               <th scope="row" className="py-2 text-left font-medium">
-                {row.player}
-                <span className={row.out ? 'block text-xs font-normal text-muted-foreground' : 'block text-xs text-primary'}>
-                  {row.out ?? 'not out'}
-                </span>
+                <Player name={row.player} team={card.battingTeam}>
+                  <span className={row.out ? 'block text-xs font-normal text-muted-foreground' : 'block text-xs text-primary'}>
+                    {row.out ?? 'not out'}
+                  </span>
+                </Player>
               </th>
               <NumberCell strong>{row.runs}</NumberCell>
               <NumberCell>{row.balls}</NumberCell>
@@ -123,13 +129,13 @@ function Innings({ card }: { card: InningsCard }) {
               {card.extras}
             </td>
           </tr>
-          <tr>
+          <tr className="align-baseline">
             <th scope="row" className="py-2 text-left font-medium">
               Total
             </th>
             <td colSpan={5} className="py-2 text-right text-muted-foreground tabular-nums">
               {score.overs} overs{' '}
-              <span className="ml-3 font-display text-2xl font-bold text-foreground">
+              <span className="ml-3 text-xl font-bold text-foreground">
                 {score.runs}/{score.wickets}
               </span>
             </td>
@@ -151,8 +157,8 @@ function Innings({ card }: { card: InningsCard }) {
         <tbody>
           {card.bowling.map((row) => (
             <tr key={row.player} className="border-b last:border-b-0">
-              <th scope="row" className="py-3 text-left font-medium">
-                {row.player}
+              <th scope="row" className="py-2 text-left font-medium">
+                <Player name={row.player} team={bowlingTeam} />
               </th>
               <NumberCell>{row.overs}</NumberCell>
               <NumberCell>{row.runs}</NumberCell>
@@ -162,6 +168,21 @@ function Innings({ card }: { card: InningsCard }) {
           ))}
         </tbody>
       </table>
+    </div>
+  )
+}
+
+function Player({ name, team, children }: { name: string; team: string; children?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      {/* Below 360 px the photo would push the last column off the screen. */}
+      <div className="max-[22.5rem]:hidden">
+        <PlayerPhoto player={name} team={team} />
+      </div>
+      <div className="min-w-0 leading-tight">
+        {name}
+        {children}
+      </div>
     </div>
   )
 }
@@ -177,7 +198,7 @@ function NameHeader({ children }: { children: string }) {
 /** Shows the usual short form. Screen readers get the full name, and so does a mouse resting on it. */
 function NumberHeader({ short, full }: { short: string; full: string }) {
   return (
-    <th scope="col" title={full} className="relative pb-2 pl-3 text-right text-xs font-medium text-muted-foreground">
+    <th scope="col" title={full} className="relative pb-2 pl-2 min-[23.5rem]:pl-3 text-right text-xs font-medium text-muted-foreground">
       <span aria-hidden="true">{short}</span>
       <span className="sr-only">{full}</span>
     </th>
@@ -186,7 +207,7 @@ function NumberHeader({ short, full }: { short: string; full: string }) {
 
 function NumberCell({ children, strong = false }: { children: string | number; strong?: boolean }) {
   return (
-    <td className={strong ? 'pl-3 text-right font-bold tabular-nums' : 'pl-3 text-right text-muted-foreground tabular-nums'}>
+    <td className={strong ? 'pl-2 min-[23.5rem]:pl-3 text-right font-bold tabular-nums' : 'pl-2 min-[23.5rem]:pl-3 text-right text-muted-foreground tabular-nums'}>
       {children}
     </td>
   )

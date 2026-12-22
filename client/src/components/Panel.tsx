@@ -20,7 +20,7 @@ export function Panel({ title, aside, className, bodyClassName, children }: Prop
       className={cn('flex min-w-0 flex-col rounded-lg border bg-card text-card-foreground', className)}
     >
       <div className="flex min-h-12 items-center justify-between gap-3 border-b px-4 py-2">
-        <h2 id={titleId} className="font-display text-lg font-semibold tracking-wide">
+        <h2 id={titleId} className="font-display text-base font-semibold">
           {title}
         </h2>
         {aside}

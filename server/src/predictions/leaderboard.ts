@@ -10,7 +10,7 @@ export async function getLeaderboard(db: Db, matchId: string): Promise<Leaderboa
   const points = sql<number>`coalesce(sum(${predictions.points}), 0)::int`;
   const exact = sql<number>`(count(*) filter (where ${predictions.points} = 10))::int`;
   const rows = await db
-    .select({ userId: users.id, name: users.name, points, exact })
+    .select({ userId: users.id, name: users.name, avatar: users.avatar, points, exact })
     .from(predictions)
     .innerJoin(users, eq(users.id, predictions.userId))
     .where(eq(predictions.matchId, matchId))

@@ -1,4 +1,4 @@
-import type { Bucket, ExtraType, Role, Wicket } from '@krikbuzz/shared';
+import type { Avatar, Bucket, ExtraType, Role, Wicket } from '@krikbuzz/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -25,6 +25,8 @@ export const users = pgTable(
     name: text('name').notNull(),
     passwordHash: text('password_hash').notNull(),
     role: text('role').$type<Role>().notNull().default('fan'),
+    /** Null if none was chosen. The signup route checks it, so a new picture needs no migration. */
+    avatar: text('avatar').$type<Avatar>(),
     createdAt: createdAt(),
   },
   (t) => [

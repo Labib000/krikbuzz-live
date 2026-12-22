@@ -8,6 +8,8 @@ export const OVERS_PER_INNINGS = 20;
 const LEGAL_BALLS_PER_INNINGS = OVERS_PER_INNINGS * BALLS_PER_OVER;
 const PLAYERS = 11;
 const BOWLERS = 5;
+/** The last four in the batting order are in the team for their bowling. */
+const WEAK_BATTERS = 4;
 
 /** Everything needed to bowl the next ball. Players are positions (0-10) in the batting order. */
 export interface MatchState {
@@ -65,6 +67,18 @@ const OUTCOMES: [Outcome, number][] = [
   ['wide', 3],
   ['no-ball', 1],
 ];
+// The same for the last four batters: they get out more often and hit fewer boundaries.
+const WEAK_BATTER_OUTCOMES: [Outcome, number][] = [
+  [0, 42],
+  [1, 33],
+  [2, 5],
+  [3, 1],
+  [4, 6],
+  [6, 2],
+  ['wicket', 12],
+  ['wide', 3],
+  ['no-ball', 1],
+];
 const NO_BALL_RUNS: [number, number][] = [
   [0, 5],
   [1, 3],
@@ -95,7 +109,8 @@ export function bowl(state: MatchState, rng: Rng): { delivery: Delivery; next: M
   const overIndex = Math.floor(state.legalBalls / BALLS_PER_OVER);
   const ballsInOver = state.legalBalls % BALLS_PER_OVER;
 
-  const outcome = pick(OUTCOMES, rng);
+  const isWeakBatter = state.striker >= PLAYERS - WEAK_BATTERS;
+  const outcome = pick(isWeakBatter ? WEAK_BATTER_OUTCOMES : OUTCOMES, rng);
   const isLegal = outcome !== 'wide' && outcome !== 'no-ball';
   const extraType: ExtraType | null = outcome === 'wide' || outcome === 'no-ball' ? outcome : null;
   const extras = extraType ? 1 : 0;

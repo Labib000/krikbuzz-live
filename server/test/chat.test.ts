@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { AuthResponse, ChatMessage, MatchEvent } from '@krikbuzz/shared';
+import { type AuthResponse, type Avatar, type ChatMessage, type MatchEvent, STICKERS } from '@krikbuzz/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Llm } from '../src/ai/llm.js';
@@ -40,19 +40,22 @@ afterAll(async () => {
   await pool.end();
 });
 
-async function newFan(name = 'Asha') {
-  const body = { email: `${randomUUID()}@example.com`, password: 'secret1', name };
+async function newFan(name = 'Asha', avatar: Avatar | null = null) {
+  const body = { email: `${randomUUID()}@example.com`, password: 'secret1', name, avatar };
   return (await request(app).post('/api/auth/signup').send(body)).body as AuthResponse;
 }
 const send = (token: string, text: unknown, on = app, id = matchId) =>
   request(on).post(`/api/matches/${id}/chat`).set('Authorization', `Bearer ${token}`).send({ text });
 const history = async () => (await request(app).get(`/api/matches/${matchId}/chat`).expect(200)).body.messages as ChatMessage[];
+/** Makes a text new, so there is no remembered verdict. A plain UUID can contain "bc", which is a swear word on our list. */
+const unique = () => randomUUID().replace(/[^2689]/g, 'x');
 
 describe('sending', () => {
   it('stores the message, returns it and sends it to everyone', async () => {
-    const { token, user } = await newFan();
+    const { token, user } = await newFan('Asha', 'lion');
     const res = await send(token, '  what a shot!  ').expect(201);
-    const message = { type: 'chat', matchId, id: expect.any(Number), userId: user.id, name: 'Asha', text: 'what a shot!', ts: expect.any(String) };
+    const fan = { userId: user.id, name: 'Asha', avatar: 'lion' };
+    const message = { type: 'chat', matchId, id: expect.any(Number), ...fan, text: 'what a shot!', ts: expect.any(String) };
     expect(res.body.message).toEqual(message);
     expect(await history()).toEqual([message]);
     await expect.poll(() => events).toEqual([message]);
@@ -82,6 +85,12 @@ describe('rate limit', () => {
     await send(token, 'hello').expect(429);
   });
 
+  it('counts stickers too', async () => {
+    const { token } = await newFan();
+    for (let i = 0; i < CHAT_LIMIT; i++) await send(token, STICKERS[0]).expect(201);
+    await send(token, STICKERS[0]).expect(429);
+  });
+
   it('is a sliding window: slots come back one by one', async () => {
     const userId = -Math.floor(Math.random() * 1e9);
     const take = () => takeChatSlot(redis, userId, 300);
@@ -100,8 +109,8 @@ describe('moderation', () => {
   it('blocks with 422 what the AI rejects, and neither stores nor sends it', async () => {
     const { llm } = fakeAi((text) => ({ allowed: !text.includes('nasty') }));
     const { token } = await newFan();
-    await send(token, `something nasty ${randomUUID()}`, makeApp(llm)).expect(422);
-    await send(token, `something nice ${randomUUID()}`, makeApp(llm)).expect(201);
+    await send(token, `something nasty ${unique()}`, makeApp(llm)).expect(422);
+    await send(token, `something nice ${unique()}`, makeApp(llm)).expect(201);
     expect(await history()).toHaveLength(1);
     await expect.poll(() => events).toHaveLength(1);
   });
@@ -111,10 +120,21 @@ describe('moderation', () => {
     const { token } = await newFan();
     await send(token, 'fuck you', makeApp(llm)).expect(422);
     expect(asked).toEqual([]);
-    const text = `great over ${randomUUID()}`;
+    const text = `great over ${unique()}`;
     await send(token, text, makeApp(llm)).expect(201);
     await send(token, text.toUpperCase(), makeApp(llm)).expect(201);
     expect(asked).toEqual([text]);
+  });
+
+  it('sends stickers without asking the AI, but still checks almost the same text', async () => {
+    const { llm, asked } = fakeAi(() => ({ allowed: false }));
+    const fans = await Promise.all([newFan(), newFan()]);
+    // Two fans, because one may only send 5 messages in 10 s.
+    for (const [i, sticker] of STICKERS.entries()) await send(fans[i % 2]!.token, sticker, makeApp(llm)).expect(201);
+    expect(asked).toEqual([]);
+    const almost = `${STICKERS[0]} ${unique()}`;
+    await send(fans[0]!.token, almost, makeApp(llm)).expect(422);
+    expect(asked).toEqual([almost]);
   });
 
   it('still works when every AI model is down', async () => {

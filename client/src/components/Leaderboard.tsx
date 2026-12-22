@@ -3,6 +3,7 @@ import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/auth/context'
+import { FanAvatar } from '@/components/FanAvatar'
 import { Panel } from '@/components/Panel'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,13 +28,13 @@ export function Leaderboard({ rows, failed }: { rows: LeaderboardRow[] | null; f
   const visible = rows?.filter((row, i) => showAll || i < SHORT_LIST || isMe(row))
 
   return (
-    <Panel title="Leaderboard" bodyClassName="p-2">
+    <Panel title="Leaderboard" bodyClassName="@container p-2">
       {rows === null && failed && <p className="p-2 text-sm text-muted-foreground">Couldn’t load the leaderboard. Trying again…</p>}
       {rows === null && !failed && (
         <div className="grid gap-2 p-2">
           <p className="sr-only">Loading the leaderboard</p>
           {[1, 2, 3, 4, 5].map((row) => (
-            <Skeleton key={row} className="h-8" />
+            <Skeleton key={row} className="h-10" />
           ))}
         </div>
       )}
@@ -44,7 +45,7 @@ export function Leaderboard({ rows, failed }: { rows: LeaderboardRow[] | null; f
         <table className="w-full table-fixed text-sm">
           <thead className="text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="w-11 pb-1 font-normal">
+              <th scope="col" className="w-10 pb-1 font-normal">
                 <span className="sr-only">Rank</span>
               </th>
               <th scope="col" className="pb-1 text-left font-normal">
@@ -53,7 +54,7 @@ export function Leaderboard({ rows, failed }: { rows: LeaderboardRow[] | null; f
               <th scope="col" className="w-12 pb-1 text-right font-normal">
                 Exact
               </th>
-              <th scope="col" className="w-16 pr-2 pb-1 text-right font-normal">
+              <th scope="col" className="w-14 pr-2 pb-1 text-right font-normal">
                 Points
               </th>
             </tr>
@@ -66,12 +67,12 @@ export function Leaderboard({ rows, failed }: { rows: LeaderboardRow[] | null; f
                 layout="position"
                 layoutDependency={rows}
                 transition={{ duration: 0.25, ease: 'easeOut' }}
-                className={cn('h-10', isMe(row) && 'bg-primary/10')}
+                className={cn('h-12', isMe(row) && 'bg-primary/10')}
               >
                 <td className="rounded-l-md text-center">
                   <span
                     className={cn(
-                      'inline-flex size-7 items-center justify-center rounded-full font-display text-base font-bold tabular-nums',
+                      'inline-flex size-7 items-center justify-center rounded-full text-sm font-bold tabular-nums',
                       // Nobody has earned a medal before the first points.
                       row.points > 0 ? (MEDALS[row.rank] ?? 'text-muted-foreground') : 'text-muted-foreground',
                     )}
@@ -81,6 +82,8 @@ export function Leaderboard({ rows, failed }: { rows: LeaderboardRow[] | null; f
                 </td>
                 <td>
                   <span className="flex items-center gap-2">
+                    {/* No room for it next to the name on the narrowest phones. */}
+                    <FanAvatar userId={row.userId} name={row.name} avatar={row.avatar} className="size-7 text-xs @max-[19rem]:hidden" />
                     <span className="truncate" title={row.name}>
                       {row.name}
                     </span>
@@ -90,7 +93,7 @@ export function Leaderboard({ rows, failed }: { rows: LeaderboardRow[] | null; f
                   </span>
                 </td>
                 <td className="text-right text-muted-foreground tabular-nums">{row.exact}</td>
-                <td className="rounded-r-md pr-2 text-right font-display text-lg font-semibold tabular-nums">
+                <td className="rounded-r-md pr-2 text-right text-base font-bold tabular-nums">
                   <CountUp value={row.points} />
                 </td>
               </m.tr>

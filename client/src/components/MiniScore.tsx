@@ -7,6 +7,7 @@ import { TeamCrest } from '@/components/TeamCrest'
 import type { ConnectionStatus } from '@/hooks/use-match-socket'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { situation, teamBatting } from '@/lib/cricket'
+import { teamInfo } from '@/lib/teams'
 
 const LAST_BALLS = 6
 
@@ -39,16 +40,16 @@ export function MiniScore({ match, balls, status }: { match: MatchDetail; balls:
       {visible && (
         <m.div
           aria-hidden="true"
-          className="dark fixed inset-x-0 top-14 z-30 border-b bg-background text-foreground"
+          className="dark fixed inset-x-0 top-(--header-height) z-30 border-b bg-background text-foreground"
           initial={{ y: '-100%' }}
           animate={{ y: 0 }}
           exit={{ y: '-100%' }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
         >
           <div className="mx-auto flex h-12 max-w-[90rem] items-center gap-3 px-4 whitespace-nowrap">
-            <TeamCrest team={team} className="h-7" />
-            <span className="font-display text-lg font-semibold max-md:hidden">{team}</span>
-            <span className="font-display text-3xl leading-none font-bold tabular-nums">
+            <TeamCrest team={team} className="h-8" />
+            <span className="font-display font-semibold max-md:hidden">{teamInfo(team).short}</span>
+            <span className="font-display text-2xl leading-none font-bold">
               {score.runs}/{score.wickets}
             </span>
             <span className="text-sm text-muted-foreground tabular-nums">{score.overs} ov</span>

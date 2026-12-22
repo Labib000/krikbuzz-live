@@ -1,6 +1,9 @@
-import { CircleUser, LogOut, SlidersHorizontal } from 'lucide-react'
-import { Link, Outlet } from 'react-router'
+import { ChevronDown, LogOut, SlidersHorizontal } from 'lucide-react'
+import { useEffect } from 'react'
+import { Link, Outlet, useLocation, useNavigationType } from 'react-router'
 import { useAuth } from '@/auth/context'
+import { FanAvatar } from '@/components/FanAvatar'
+import { Footer } from '@/components/Footer'
 import { Logo } from '@/components/Logo'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
@@ -14,8 +17,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Toaster } from '@/components/ui/sonner'
 
-/** The header, and the page below it. */
+/** The header, the page below it, and the footer. */
 export function Layout() {
+  useScrollToTop()
   return (
     <>
       <a
@@ -24,21 +28,33 @@ export function Layout() {
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[90rem] items-center justify-between gap-2 px-4">
-          <Link to="/" className="flex min-h-11 items-center rounded-sm">
+      <header className="sticky top-0 z-40 h-(--header-height) border-b bg-background">
+        <div className="mx-auto flex h-full max-w-[90rem] items-center justify-between gap-3 px-4">
+          <Link to="/" className="flex min-h-11 shrink-0 items-center rounded-sm">
             <Logo />
           </Link>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center min-[22.5rem]:gap-1">
             <ThemeToggle />
+            <span aria-hidden="true" className="mx-2 h-6 w-px bg-border max-md:hidden" />
             <Account />
           </div>
         </div>
       </header>
       <Outlet />
+      <Footer />
       <Toaster />
     </>
   )
+}
+
+/** A new page opens at its top. Without this it would keep the scroll position of the page before it. */
+function useScrollToTop() {
+  const { key } = useLocation() // Different after every click on a link, even to the same page.
+  const type = useNavigationType()
+  useEffect(() => {
+    // POP is the browser's Back or Forward button. The browser decides where those land.
+    if (type !== 'POP') window.scrollTo(0, 0)
+  }, [key, type])
 }
 
 function Account() {
@@ -46,12 +62,12 @@ function Account() {
   if (loading) return null
   if (!user) {
     return (
-      <nav aria-label="Account" className="flex items-center gap-1">
-        {/* On the smallest screens there is room for one button. The signup page links to the login page. */}
-        <Button asChild variant="ghost" className="max-[25rem]:hidden">
+      <nav aria-label="Account" className="flex items-center gap-1 md:gap-2">
+        {/* Phones only have room for one button. The signup page links to the login page. */}
+        <Button asChild variant="ghost" size="header" className="max-md:hidden">
           <Link to="/login">Log in</Link>
         </Button>
-        <Button asChild>
+        <Button asChild size="header">
           <Link to="/signup">Sign up</Link>
         </Button>
       </nav>
@@ -60,9 +76,12 @@ function Account() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="min-w-11" aria-label={`Account menu for ${user.name}`}>
-          <CircleUser />
-          <span className="max-w-32 truncate max-sm:hidden">{user.name}</span>
+        <Button variant="ghost" className="min-w-11 px-1.5 has-[>svg]:px-1.5">
+          <span className="sr-only">Account menu for </span>
+          <FanAvatar userId={user.id} name={user.name} avatar={user.avatar} />
+          {/* Phones only show the avatar, but screen readers always get the name. */}
+          <span className="max-w-32 truncate max-md:sr-only">{user.name}</span>
+          <ChevronDown className="text-muted-foreground max-md:hidden" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">

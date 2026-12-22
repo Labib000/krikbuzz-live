@@ -1,6 +1,7 @@
 import type {
   ApiError,
   AuthResponse,
+  Avatar,
   BallMessage,
   Bucket,
   ChatMessage,
@@ -8,6 +9,7 @@ import type {
   MatchDetail,
   Prediction,
   PublicUser,
+  Votes,
 } from '@krikbuzz/shared'
 
 // Kept in localStorage so a reload doesn't log the fan out. A script injected into the page could
@@ -55,7 +57,7 @@ async function request<T>(path: string, options: { method?: string; body?: unkno
 
 export const getMatch = (id: string, signal?: AbortSignal) => request<MatchDetail>(`/matches/${id}`, { signal })
 
-export const signup = (body: { email: string; password: string; name: string }) =>
+export const signup = (body: { email: string; password: string; name: string; avatar: Avatar | null }) =>
   request<AuthResponse>('/auth/signup', { method: 'POST', body })
 export const login = (body: { email: string; password: string }) =>
   request<AuthResponse>('/auth/login', { method: 'POST', body })
@@ -67,6 +69,10 @@ export const getMyPredictions = async (id: string, signal?: AbortSignal) =>
   (await request<{ predictions: Prediction[] }>(`/matches/${id}/predictions/me`, { signal })).predictions
 export const predict = async (id: string, body: { innings: number; over: number; bucket: Bucket }) =>
   (await request<{ prediction: Prediction }>(`/matches/${id}/predictions`, { method: 'POST', body })).prediction
+
+/** How all fans voted on an over. Refused until you have voted on it yourself. */
+export const getVotes = async (id: string, { innings, over }: { innings: number; over: number }, signal?: AbortSignal) =>
+  (await request<{ votes: Votes }>(`/matches/${id}/predictions/votes?innings=${innings}&over=${over}`, { signal })).votes
 
 export const getChat = async (id: string, signal?: AbortSignal) =>
   (await request<{ messages: ChatMessage[] }>(`/matches/${id}/chat`, { signal })).messages

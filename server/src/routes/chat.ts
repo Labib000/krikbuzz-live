@@ -1,4 +1,4 @@
-import { CHAT_MAX_LENGTH } from '@krikbuzz/shared';
+import { CHAT_MAX_LENGTH, isSticker } from '@krikbuzz/shared';
 import { Router } from 'express';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -39,7 +39,8 @@ export function createChatRouter(db: Db, redis: Redis, jwtSecret: string, llm: L
       res.set('Retry-After', String(seconds));
       throw new HttpError(429, `You are sending messages too fast. Try again in ${seconds} s`);
     }
-    if (!(await isAllowed(llm, redis, text))) {
+    // We wrote the sticker texts ourselves, so they need no check.
+    if (!isSticker(text) && !(await isAllowed(llm, redis, text))) {
       throw new HttpError(422, 'This message was blocked because it looks abusive');
     }
 

@@ -24,7 +24,7 @@ export function AdminPage() {
       <title>Match control | Krikbuzz Live</title>
       {loading && (
         <>
-          <h1 className="font-display text-3xl font-bold">Match control</h1>
+          <h1 className="font-display text-2xl font-semibold md:text-3xl">Match control</h1>
           <p role="status" className="text-muted-foreground">
             Checking your account…
           </p>
@@ -39,7 +39,7 @@ export function AdminPage() {
 function AdminsOnly({ isLoggedIn }: { isLoggedIn: boolean }) {
   return (
     <section className="mx-auto mt-[10vh] w-full max-w-md rounded-lg border bg-card p-6">
-      <h1 className="font-display text-3xl font-bold">Admins only</h1>
+      <h1 className="font-display text-2xl font-semibold">Admins only</h1>
       <p className="mt-2 text-muted-foreground">
         {isLoggedIn
           ? 'Your account can’t control the match, but you can watch it live.'
@@ -85,10 +85,11 @@ function MatchControl() {
 
   return (
     <>
-      <h1 className="font-display text-3xl font-bold">Match control</h1>
+      <h1 className="font-display text-2xl font-semibold md:text-3xl">Match control</h1>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Panel title="Demo match" className="@container" bodyClassName="grid gap-6">
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
+          {/* One line each in a narrow panel. The second column is wider, for "Match 12, 1st innings". */}
+          <dl className="grid gap-x-4 gap-y-3 @xs:grid-cols-[2fr_3fr] @xs:gap-y-5">
             <Stat label="Connection">
               <span role="status">{CONNECTION_TEXT[status]}</span>
             </Stat>
@@ -107,7 +108,7 @@ function MatchControl() {
                 {[1, 2, 3, 4, 5, 6].map((n) => (
                   <label key={n} className="relative cursor-pointer">
                     <input type="radio" name="balls" value={n} defaultChecked={n === 1} className="peer sr-only" />
-                    <span className="grid h-11 place-items-center rounded-md font-display text-lg font-semibold tabular-nums outline-offset-2 outline-ring peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-2 hover:bg-card peer-checked:hover:bg-primary">
+                    <span className="grid h-11 place-items-center rounded-md font-semibold tabular-nums outline-offset-2 outline-ring peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-2 hover:bg-card peer-checked:hover:bg-primary">
                       {n}
                     </span>
                   </label>
@@ -131,9 +132,9 @@ function MatchControl() {
 
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div>
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="font-display text-xl font-semibold tabular-nums">{children}</dd>
+    <div className="flex items-baseline justify-between gap-3 @xs:block">
+      <dt className="text-xs text-muted-foreground @xs:text-sm">{label}</dt>
+      <dd className="text-sm font-semibold tabular-nums @xs:text-base">{children}</dd>
     </div>
   )
 }

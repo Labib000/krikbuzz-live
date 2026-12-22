@@ -40,12 +40,13 @@ export function toBallMessage(row: BallRow): BallMessage {
   };
 }
 
-/** Creates the match the first time the server ever runs. */
+/** Creates the match the first time the server ever runs. Later starts only update the team names. */
 export async function ensureMatch(db: Db, matchId: string) {
+  const names = { teamA: TEAMS.A.name, teamB: TEAMS.B.name };
   await db
     .insert(matches)
-    .values({ id: matchId, teamA: TEAMS.A.name, teamB: TEAMS.B.name, state: newInnings(1, null) })
-    .onConflictDoNothing();
+    .values({ id: matchId, ...names, state: newInnings(1, null) })
+    .onConflictDoUpdate({ target: matches.id, set: names });
 }
 
 /**

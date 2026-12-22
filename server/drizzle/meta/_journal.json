@@ -15,6 +15,20 @@
       "when": 1797932256486,
       "tag": "0001_solid_wendell_rand",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797959487370,
+      "tag": "0002_volatile_bushwacker",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797960922422,
+      "tag": "0003_curved_firedrake",
+      "breakpoints": true
     }
   ]
 }

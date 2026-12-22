@@ -8,8 +8,10 @@ export function BallBadge({ ball, size = 'default' }: { ball: BallMessage; size?
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full border border-transparent font-display font-bold whitespace-nowrap',
-        size === 'sm' ? 'h-7 min-w-7 px-1.5 text-sm' : 'h-9 min-w-9 px-1.5 text-lg',
+        'inline-flex shrink-0 items-center justify-center rounded-full border border-transparent px-1 font-display font-semibold whitespace-nowrap text-shadow-none',
+        size === 'sm' ? 'h-7 min-w-7' : 'h-9 min-w-9',
+        // Smaller letters keep "Wd" inside a circle. "Nb+4" gets a wider pill.
+        short.length > 1 ? (size === 'sm' ? 'text-[0.625rem]' : 'text-xs') : size === 'sm' ? 'text-sm' : 'text-base',
         outcomeColours(ball),
       )}
     >
@@ -24,6 +26,7 @@ function outcomeColours(ball: BallMessage) {
   if (ball.batRuns === 6) return 'bg-six text-six-foreground'
   if (ball.batRuns === 4) return 'bg-four text-four-foreground'
   if (ball.extraType) return 'border-input text-foreground'
-  if (ball.runs === 0) return 'bg-muted/50 text-muted-foreground'
+  // A solid mix, not a see-through one: on the scoreboard there is a photo behind it.
+  if (ball.runs === 0) return 'bg-[color-mix(in_srgb,var(--muted),var(--card))] text-muted-foreground'
   return 'bg-muted text-foreground'
 }

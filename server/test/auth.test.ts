@@ -42,13 +42,21 @@ describe('signup', () => {
     const res = await signup(fan).expect(201);
     expect(res.body).toEqual({
       token: expect.any(String),
-      user: { id: expect.any(Number), email: fan.email, name: 'Asha', role: 'fan' },
+      user: { id: expect.any(Number), email: fan.email, name: 'Asha', role: 'fan', avatar: null },
     });
   });
 
   it('never makes an admin', async () => {
     const res = await signup({ ...newFan(), role: 'admin' }).expect(201);
     expect(res.body.user.role).toBe('fan');
+  });
+
+  it('remembers the chosen avatar, which is optional', async () => {
+    const res = await signup({ ...newFan(), avatar: 'lion' }).expect(201);
+    expect(res.body.user.avatar).toBe('lion');
+    const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${res.body.token}`).expect(200);
+    expect(me.body.user).toEqual(res.body.user);
+    await signup({ ...newFan(), avatar: null }).expect(201);
   });
 
   it('allows an email only once, ignoring upper case, even at the same moment', async () => {
@@ -61,6 +69,7 @@ describe('signup', () => {
     ['no body', {}],
     ['a bad email', { ...newFan(), email: 'nope' }],
     ['a short password', { ...newFan(), password: '12345' }],
+    ['an unknown avatar', { ...newFan(), avatar: 'dragon' }],
     ['a blank name', { ...newFan(), name: '  ' }],
     ['a number as password', { ...newFan(), password: 123456 }],
   ])('answers 400 for %s', async (_name, body) => {

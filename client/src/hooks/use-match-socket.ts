@@ -59,6 +59,7 @@ export function useMatchSocket(matchId: string): LiveMatch {
     let drawTimer: ReturnType<typeof setTimeout> | undefined
     let loadTimer: ReturnType<typeof setTimeout> | undefined
     let connectedAt = 0
+    let drawnAt = 0
     let connecting = false
 
     async function connect() {
@@ -141,11 +142,14 @@ export function useMatchSocket(matchId: string): LiveMatch {
       failures = 0
       watchForSilence()
       fresh.push(ball)
-      drawTimer ??= setTimeout(draw, 50)
+      // A single live ball is drawn at once. Right after connecting or another draw, more may follow, so collect them.
+      const isBusy = Date.now() - Math.max(connectedAt, drawnAt) < 1000
+      drawTimer ??= setTimeout(draw, isBusy ? 50 : 0)
     }
 
     function draw() {
       drawTimer = undefined
+      drawnAt = Date.now()
       const added = fresh
       fresh = []
       // What comes in the first second after connecting may be a replay.

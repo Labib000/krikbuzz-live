@@ -21,7 +21,7 @@ import { parseBody } from '../lib/parseBody.js';
 import { currentUser, requireAdmin, requireAuth } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import { getLeaderboard } from '../predictions/leaderboard.js';
-import { myPredictions, savePrediction } from '../predictions/predictions.js';
+import { myPredictions, savePrediction, votesFor } from '../predictions/predictions.js';
 import { newInnings, OVERS_PER_INNINGS, toScore } from '../sim/engine.js';
 import { playBall } from '../sim/playBall.js';
 import { teamsFor } from '../sim/teams.js';
@@ -49,6 +49,12 @@ const predictionSchema = z.object({
   innings: z.number().int().min(1).max(2_147_483_647),
   over: z.number().int().min(1).max(OVERS_PER_INNINGS),
   bucket: z.enum(BUCKETS),
+});
+
+/** Which over the votes are for. Query values arrive as text. */
+const votesQuerySchema = z.object({
+  innings: z.coerce.number().int().min(1).max(2_147_483_647),
+  over: z.coerce.number().int().min(1).max(OVERS_PER_INNINGS),
 });
 
 /** Extra balls to bowl right now. One over's worth at most. */
@@ -108,6 +114,13 @@ export function createMatchesRouter(db: Db, redis: Redis, jwtSecret: string) {
   router.get('/:id/predictions/me', requireAuth(db, jwtSecret), async (req, res) => {
     const match = await findMatch(String(req.params.id));
     res.json({ predictions: await myPredictions(db, match.id, currentUser(res).id) });
+  });
+
+  /** How all fans voted on an over. 403 until this fan has voted on it too. */
+  router.get('/:id/predictions/votes', requireAuth(db, jwtSecret), async (req, res) => {
+    const { innings, over } = parseBody(votesQuerySchema, req.query);
+    const match = await findMatch(String(req.params.id));
+    res.json({ votes: await votesFor(db, match.id, currentUser(res).id, innings, over) });
   });
 
   /** Admin only: bowls extra balls at once, on top of the normal ball every 2.5 s. */

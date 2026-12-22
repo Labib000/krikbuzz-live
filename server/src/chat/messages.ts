@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@krikbuzz/shared';
+import type { ChatMessage, PublicUser } from '@krikbuzz/shared';
 import { and, desc, eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { chatMessages, users } from '../db/schema.js';
@@ -12,6 +12,7 @@ export async function recentMessages(db: Db, matchId: string): Promise<ChatMessa
       id: chatMessages.id,
       userId: chatMessages.userId,
       name: users.name,
+      avatar: users.avatar,
       text: chatMessages.text,
       createdAt: chatMessages.createdAt,
     })
@@ -28,11 +29,20 @@ export async function recentMessages(db: Db, matchId: string): Promise<ChatMessa
 export async function saveMessage(
   db: Db,
   matchId: string,
-  user: { id: number; name: string },
+  user: Pick<PublicUser, 'id' | 'name' | 'avatar'>,
   text: string,
 ): Promise<ChatMessage> {
   const [row] = await db.insert(chatMessages).values({ matchId, userId: user.id, text }).returning();
-  return { type: 'chat', matchId, id: row!.id, userId: user.id, name: user.name, text, ts: row!.createdAt.toISOString() };
+  return {
+    type: 'chat',
+    matchId,
+    id: row!.id,
+    userId: user.id,
+    name: user.name,
+    avatar: user.avatar,
+    text,
+    ts: row!.createdAt.toISOString(),
+  };
 }
 
 /** Returns false if there was no such message. */

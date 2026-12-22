@@ -1,4 +1,5 @@
 import { type BallMessage, type BattingRow, type BowlingRow, buildInningsCard } from '@krikbuzz/shared'
+import { teamInfo } from '@/lib/teams'
 
 /** Innings never reset: 1 and 2 are match 1, 3 and 4 are match 2. */
 export function inningsLabel(innings: number) {
@@ -16,10 +17,13 @@ export function ballLabel(ball: BallMessage): { short: string; spoken: string } 
   return { short: String(ball.runs), spoken: ball.runs === 1 ? '1 run' : `${ball.runs} runs` }
 }
 
-/** What the match needs now: "Need 45 runs from 30 balls", or the result once an innings has ended. Null in a first innings. */
+/**
+ * What the match needs now: "Need 45 runs from 30 balls", or the result once an innings has ended. Null in a first innings.
+ * `short` is for the score bar on phones: "Need 45 off 30", "Target 203", "KKR won".
+ */
 export function situation(match: Teams, lastBall: BallMessage | undefined, short = false) {
   if (!lastBall) return null
-  if (endsInnings(lastBall)) return inningsResult(match, lastBall)
+  if (endsInnings(lastBall)) return inningsResult(match, lastBall, short)
   const { target, runs, legalBalls } = lastBall.score
   if (target === null) return null
   const needed = target - runs
@@ -29,14 +33,16 @@ export function situation(match: Teams, lastBall: BallMessage | undefined, short
 }
 
 /** The last word on an innings, shown until the next one starts. */
-function inningsResult(match: Teams, { innings, score }: BallMessage) {
+function inningsResult(match: Teams, { innings, score }: BallMessage, short: boolean) {
   const batting = teamBatting(match, innings)
   const bowling = teamBatting(match, innings + 1)
-  if (score.target === null) return `${bowling} need ${score.runs + 1} to win`
-  const wicketsLeft = 10 - score.wickets
-  if (score.runs >= score.target) return `${batting} won by ${wicketsLeft} ${wicketsLeft === 1 ? 'wicket' : 'wickets'}`
+  if (score.target === null) return short ? `Target ${score.runs + 1}` : `${bowling} need ${score.runs + 1} to win`
   const shortBy = score.target - 1 - score.runs
   if (shortBy === 0) return 'Match tied'
+  const winner = shortBy < 0 ? batting : bowling
+  if (short) return `${teamInfo(winner).short} won`
+  const wicketsLeft = 10 - score.wickets
+  if (winner === batting) return `${batting} won by ${wicketsLeft} ${wicketsLeft === 1 ? 'wicket' : 'wickets'}`
   return `${bowling} won by ${shortBy} ${shortBy === 1 ? 'run' : 'runs'}`
 }
 

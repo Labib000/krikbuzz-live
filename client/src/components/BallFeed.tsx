@@ -77,7 +77,7 @@ export function BallFeed({ match, balls }: { match: MatchDetail | null; balls: B
           return (
             <section key={`${over.innings}-${over.over}`}>
               {newInnings && (
-                <h3 className="border-b px-4 pt-6 pb-2 font-display text-lg font-semibold">{inningsLabel(over.innings)}</h3>
+                <h3 className="border-b px-4 pt-6 pb-2 font-display text-base font-semibold">{inningsLabel(over.innings)}</h3>
               )}
               <OverHeader over={over} cutOff={cutOff} />
               <ol>
@@ -130,7 +130,7 @@ function OverHeader({ over, cutOff }: { over: Over; cutOff: boolean }) {
             {wickets > 0 && `, ${wickets} ${wickets === 1 ? 'wicket' : 'wickets'}`}
           </span>
         )}
-        <span className="font-display text-lg leading-none font-bold">
+        <span className="text-base leading-none font-bold">
           <span className="sr-only">Score </span>
           {score.runs}/{score.wickets}
         </span>
@@ -146,15 +146,15 @@ function BallRow({ ball }: { ball: BallMessage }) {
   return (
     <li
       className={cn(
-        'flex animate-in items-center gap-3 border-b px-4 py-2.5 duration-200 slide-in-from-top-2',
+        'flex animate-in items-center gap-2 border-b px-4 py-2.5 duration-200 slide-in-from-top-2',
         ball.wicket && 'bg-wicket/10',
         ball.batRuns === 6 && 'bg-six/10',
         ball.batRuns === 4 && 'bg-four/10',
       )}
     >
-      <span className="w-8 shrink-0 text-sm text-muted-foreground tabular-nums">{position}</span>
+      <span className="w-6 shrink-0 text-xs text-muted-foreground tabular-nums">{position}</span>
       <BallBadge ball={ball} />
-      <p className={cn('min-w-0 flex-1 text-sm', isBig && 'text-base leading-snug font-semibold')}>{ball.commentary}</p>
+      <p className={cn('min-w-0 flex-1 text-sm text-balance', isBig && 'text-base leading-snug font-semibold')}>{ball.commentary}</p>
     </li>
   )
 }

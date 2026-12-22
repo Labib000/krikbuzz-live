@@ -1,3 +1,4 @@
+import type { ChatMessage } from '@krikbuzz/shared'
 import { CircleDot, ClipboardList, MessageCircle, Target } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { useAuth } from '@/auth/context'
@@ -25,24 +26,36 @@ export function MatchPage() {
   const [section, setSection] = useState('live')
   const [chatText, setChatText] = useState('')
   const showWelcome = !user && !loading
+  const hasUnread = useUnread(chat, user?.id, isDesktop || section === 'chat')
 
   if (!match) return <Loading reconnecting={status === 'reconnecting'} />
 
   const feed = <BallFeed match={match} balls={balls} />
   const predict = (
     <div className="flex flex-col gap-4">
-      <PredictPanel matchId={match.id} lastBall={balls.at(-1)} />
+      <PredictPanel matchId={match.id} balls={balls} leaderboard={leaderboard} />
       {/* On desktop it stays in view next to the long scorecard. */}
-      <div className="xl:sticky xl:top-32">
+      <div className="xl:sticky xl:top-[calc(var(--header-height)+4rem)]">
         <Leaderboard rows={leaderboard} failed={loadFailed} />
       </div>
     </div>
   )
-  const chatPanel = <ChatPanel matchId={match.id} messages={chat} failed={loadFailed} text={chatText} setText={setChatText} />
+  const chatPanel = (
+    <ChatPanel
+      // The key starts fresh when the fan logs out or a different one logs in.
+      key={user?.id}
+      match={match}
+      balls={balls}
+      messages={chat}
+      failed={loadFailed}
+      text={chatText}
+      setText={setChatText}
+    />
+  )
   const scorecard = <ScorecardPanel match={match} balls={balls} />
 
   return (
-    <main id="main" className="mx-auto max-w-[90rem] p-4 max-md:pb-24">
+    <main id="main" className="mx-auto max-w-[90rem] p-4">
       <h1 className="sr-only">
         {match.teamA} against {match.teamB}, live
       </h1>
@@ -54,7 +67,7 @@ export function MatchPage() {
 
       <div className={cn('mb-4 grid gap-4', showWelcome && 'xl:grid-cols-[minmax(0,1fr)_22rem]')}>
         <Scoreboard match={match} balls={balls} liveBall={liveBall} status={status}>
-          <Crease balls={balls} />
+          <Crease match={match} balls={balls} />
         </Scoreboard>
         {showWelcome && <Welcome />}
       </div>
@@ -66,7 +79,7 @@ export function MatchPage() {
             {scorecard}
           </div>
           {predict}
-          <div className="sticky top-32 self-start">{chatPanel}</div>
+          <div className="sticky top-[calc(var(--header-height)+4rem)] self-start">{chatPanel}</div>
         </div>
       )}
       {isTablet && !isDesktop && (
@@ -78,7 +91,7 @@ export function MatchPage() {
             onChange={setSection}
             sections={[
               { id: 'predict', label: 'Predict', icon: <Target />, content: predict },
-              { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel },
+              { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel, hasNews: hasUnread },
               { id: 'scorecard', label: 'Scorecard', icon: <ClipboardList />, content: scorecard },
             ]}
           />
@@ -92,7 +105,7 @@ export function MatchPage() {
           sections={[
             { id: 'live', label: 'Live', icon: <CircleDot />, content: feed },
             { id: 'predict', label: 'Predict', icon: <Target />, content: predict },
-            { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel },
+            { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel, hasNews: hasUnread },
             { id: 'scorecard', label: 'Scorecard', icon: <ClipboardList />, content: scorecard },
           ]}
         />
@@ -101,11 +114,23 @@ export function MatchPage() {
   )
 }
 
+/** Has someone else written in the chat since this fan last looked at it? */
+function useUnread(chat: ChatMessage[] | null, userId: number | undefined, isOpen: boolean) {
+  /** The newest message the fan has seen. Null until the chat has loaded: old messages aren't news. */
+  const [seenId, setSeenId] = useState<number | null>(null)
+  const newestId = chat?.at(-1)?.id ?? 0
+  // Set while drawing, not in an effect, so the dot never flashes. React draws again at once.
+  if (chat && (isOpen || seenId === null) && seenId !== newestId) setSeenId(newestId)
+  return !isOpen && seenId !== null && (chat ?? []).some((message) => message.id > seenId && message.userId !== userId)
+}
+
 interface Section {
   id: string
   label: string
   icon: ReactNode
   content: ReactNode
+  /** Shows a dot on the button. */
+  hasNews?: boolean
 }
 
 interface SectionTabsProps {
@@ -135,7 +160,7 @@ function SectionTabs({ sections, active, onChange, atBottom = false }: SectionTa
           atBottom && 'fixed inset-x-0 bottom-0 z-40 rounded-none border-x-0 border-b-0 pb-[max(0.25rem,env(safe-area-inset-bottom))]',
         )}
       >
-        {sections.map(({ id, label, icon }) => (
+        {sections.map(({ id, label, icon, hasNews }) => (
           <TabsTrigger
             key={id}
             value={id}
@@ -146,8 +171,12 @@ function SectionTabs({ sections, active, onChange, atBottom = false }: SectionTa
               atBottom && 'h-14 flex-col gap-0.5 text-xs [&_svg:not([class*=size-])]:size-5',
             )}
           >
-            {icon}
+            <span className="relative">
+              {icon}
+              {hasNews && <span className="absolute -top-1 -right-1.5 size-2.5 rounded-full border-2 border-card bg-wicket" />}
+            </span>
             {label}
+            {hasNews && <span className="sr-only"> (new messages)</span>}
           </TabsTrigger>
         ))}
       </TabsList>

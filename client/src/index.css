@@ -1,17 +1,28 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@fontsource/saira-condensed/latin-600.css';
-@import '@fontsource/saira-condensed/latin-700.css';
-@import '@fontsource-variable/hanken-grotesk/wght.css';
+@import '@fontsource/poppins/latin-500.css';
+@import '@fontsource/poppins/latin-600.css';
+@import '@fontsource/poppins/latin-700.css';
+@import '@fontsource/poppins/latin-700-italic.css'; /* The logo and FOUR! */
+@import '@fontsource-variable/open-sans/wght.css';
 
 /* The `dark` class sits on <html>, and also on the scoreboard, which is a night scene in both themes. */
 @custom-variant dark (&:is(.dark, .dark *));
+/* Screens with room for a big photo and a form. Not phones held sideways. */
+@custom-variant tall (@media (min-height: 40rem));
 
 /* Turns the colours below into Tailwind classes such as bg-card and text-wicket-text. */
 @theme inline {
-  --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
-  /* Scores and headings. Use it at weight 600 or 700. */
-  --font-display: 'Saira Condensed', 'Arial Narrow', ui-sans-serif, sans-serif;
+  --font-sans: 'Open Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Scores, headings and buttons. We only load weights 500, 600 and 700. */
+  --font-display: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+
+  /* A small "no" for a refused login. */
+  --animate-shake: shake 0.4s ease-out;
+  @keyframes shake {
+    20%, 60% { transform: translateX(-6px); }
+    40%, 80% { transform: translateX(6px); }
+  }
 
   --radius-lg: 0.75rem;
   --radius-md: 0.5rem;
@@ -50,11 +61,12 @@
 
 /* Light: a day match. */
 :root {
+  --header-height: 4rem;
   color-scheme: light;
   --background: #f1f4f8;
   --foreground: #101522;
   --card: #ffffff;
-  --primary: #19702f;
+  --primary: #02551b; /* The green of our logo. */
   --primary-foreground: #ffffff;
   --muted: #e8ecf3;
   --muted-foreground: #525d74;
@@ -90,7 +102,7 @@
   }
   html {
     /* Keeps focused items clear of the header and the slim score bar below it. */
-    scroll-padding-top: 7.5rem;
+    scroll-padding-top: calc(var(--header-height) + 4rem);
     /* Stops the layout jumping when a page gets long enough to scroll. */
     scrollbar-gutter: stable;
   }
@@ -115,4 +127,60 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+/* The dark layer between the stadium photo and the text on the scoreboard. */
+.stadium-shade {
+  /* Phone: starts 24rem above the stadium roof. Light over the sky, darker over the crowd and the grass. */
+  background: linear-gradient(
+    transparent 8rem,
+    color-mix(in srgb, var(--background) 46%, transparent) 20rem,
+    color-mix(in srgb, var(--background) 72%, transparent) 25rem,
+    color-mix(in srgb, var(--background) 76%, transparent)
+  );
+}
+@container (min-width: 48rem) {
+  .stadium-shade {
+    /* Wide: the score is at the bottom left and the players at the bottom right. */
+    background:
+      radial-gradient(min(56rem, 75cqw) 25rem at 0% 100%, color-mix(in srgb, var(--background) 86%, transparent) 60%, transparent),
+      radial-gradient(min(44rem, 66cqw) 24rem at 100% 100%, color-mix(in srgb, var(--background) 86%, transparent) 72%, transparent);
+  }
+}
+/* The dark layer between the photo and the words on the login page. In rem, because its height
+   depends on the words and not on the photo. Tablets have bigger words, and desktops also have the three benefits. */
+.auth-shade {
+  background: linear-gradient(
+    to top,
+    var(--background),
+    color-mix(in srgb, var(--background) 70%, transparent) 6.5rem,
+    transparent 10rem
+  );
+}
+@media (min-width: 48rem) {
+  .auth-shade {
+    background: linear-gradient(
+      to top,
+      var(--background),
+      color-mix(in srgb, var(--background) 72%, transparent) 10rem,
+      transparent 15rem
+    );
+  }
+}
+@media (min-width: 64rem) {
+  .auth-shade {
+    background: linear-gradient(
+      to top,
+      var(--background),
+      color-mix(in srgb, var(--background) 72%, transparent) 15rem,
+      transparent 24rem
+    );
+  }
+}
+/* For words on a photo: a soft dark edge around the letters, for the few bright spots that are left behind them. */
+.stadium-text {
+  text-shadow:
+    0 0 3px var(--background),
+    0 0 6px var(--background),
+    0 0 12px var(--background);
 }

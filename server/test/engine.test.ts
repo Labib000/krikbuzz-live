@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bowl, type Delivery, type MatchState, newInnings, type Rng, toScore } from '../src/sim/engine.js';
+import { templateLine } from '../src/sim/commentary.js';
+import { shortName, TEAMS } from '../src/sim/teams.js';
 
 /** Repeatable random numbers (mulberry32), so a failing test fails the same way every time. */
 function seeded(seed: number): Rng {
@@ -64,6 +66,20 @@ describe('bowl', () => {
   });
 });
 
+describe('teams', () => {
+  const players = [...TEAMS.A.players, ...TEAMS.B.players];
+
+  it('has 11 players in each team, and 22 different names in the commentary', () => {
+    expect([TEAMS.A.players.length, TEAMS.B.players.length]).toEqual([11, 11]);
+    expect(new Set(players.map(shortName)).size).toBe(22);
+  });
+
+  it('uses surnames in the commentary, except for the two Singhs', () => {
+    expect(['Quinton de Kock', 'Arshdeep Singh', 'Rinku Singh'].map(shortName)).toEqual(['de Kock', 'Arshdeep', 'Rinku']);
+    expect(templateLine(bowl(newInnings(2, 150), ONE).delivery)).toBe('Santner to Allen, 1 run.');
+  });
+});
+
 describe('toScore', () => {
   it('shows overs and run rate from legal balls only', () => {
     expect(toScore({ runs: 31, wickets: 1, legalBalls: 21, target: null })).toMatchObject({ overs: '3.3', runRate: 8.86 });
@@ -109,6 +125,21 @@ describe('20,000 random balls', () => {
       expect(out.has(d.batter) || out.has(d.nonStriker)).toBe(false);
       if (d.wicket) out.add(d.wicket.player);
     }
+  });
+
+  it('the last four batters score more slowly and get out more often', () => {
+    const order = [...TEAMS.A.players.entries(), ...TEAMS.B.players.entries()];
+    const position = new Map<string, number>(order.map(([i, name]) => [name, i]));
+    const stats = (from: number, to: number) => {
+      const faced = deliveries.filter((d) => position.get(d.batter)! >= from && position.get(d.batter)! <= to);
+      return {
+        runs: faced.reduce((sum, d) => sum + d.batRuns, 0) / faced.length,
+        outs: faced.filter((d) => d.wicket).length / faced.length,
+      };
+    };
+    const [top, tail] = [stats(0, 6), stats(7, 10)];
+    expect(tail.runs).toBeLessThan(top.runs * 0.8);
+    expect(tail.outs).toBeGreaterThan(top.outs * 1.5);
   });
 
   it('scores look like T20 cricket', () => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { type AuthResponse, type BallMessage, type Bucket, BUCKETS, type LeaderboardRow, type Prediction } from '@krikbuzz/shared';
+import { type AuthResponse, type Avatar, type BallMessage, type Bucket, BUCKETS, type LeaderboardRow, type Prediction } from '@krikbuzz/shared';
 import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -35,10 +35,10 @@ afterAll(async () => {
   await pool.end();
 });
 
-async function newFan(name = 'Fan') {
+async function newFan(name = 'Fan', avatar: Avatar | null = null) {
   const res = await request(app)
     .post('/api/auth/signup')
-    .send({ email: `${randomUUID()}@example.com`, password: 'secret1', name });
+    .send({ email: `${randomUUID()}@example.com`, password: 'secret1', name, avatar });
   return (res.body as AuthResponse).token;
 }
 const predict = (token: string, body: object, id = matchId) =>
@@ -130,19 +130,49 @@ describe('POST /api/matches/:id/predictions', () => {
   });
 });
 
+describe('GET /api/matches/:id/predictions/votes', () => {
+  const votes = (token: string, query = 'innings=1&over=1', id = matchId) =>
+    request(app).get(`/api/matches/${id}/predictions/votes?${query}`).set('Authorization', `Bearer ${token}`);
+
+  it('stays hidden until the fan has predicted that over, then counts everyone', async () => {
+    const [a, b, c, watcher] = await Promise.all([newFan(), newFan(), newFan(), newFan()]);
+    await predict(a, guess(1, '6-10')).expect(201);
+    await predict(b, guess(1, '6-10')).expect(201);
+    await predict(c, guess(1, '11+')).expect(201);
+    // A vote on another over doesn't open this one, and isn't counted in it.
+    await predict(watcher, guess(2, '0-5')).expect(201);
+    await votes(watcher).expect(403);
+    expect((await votes(a).expect(200)).body).toEqual({ votes: { '0-5': 0, '6-10': 2, '11+': 1 } });
+  });
+
+  it('can still be read once the over has started', async () => {
+    const fan = await newFan();
+    await predict(fan, guess(1)).expect(201);
+    await bowl(DOT);
+    expect((await votes(fan).expect(200)).body.votes['0-5']).toBe(1);
+  });
+
+  it('checks login, input and match', async () => {
+    const fan = await newFan();
+    await request(app).get(`/api/matches/${matchId}/predictions/votes?innings=1&over=1`).expect(401);
+    for (const bad of ['', 'innings=1', 'innings=1&over=0', 'innings=1&over=21', 'innings=x&over=1']) await votes(fan, bad).expect(400);
+    await votes(fan, 'innings=1&over=1', 'nope').expect(404);
+  });
+});
+
 describe('after the over', () => {
   it('scores every prediction and orders the leaderboard', async () => {
-    const [low, middle, high] = await Promise.all([newFan('Low'), newFan('Middle'), newFan('High')]);
+    const [low, middle, high] = await Promise.all([newFan('Low'), newFan('Middle'), newFan('High', 'crown')]);
     await Promise.all([predict(low, guess(1, '0-5')), predict(middle, guess(1, '6-10')), predict(high, guess(1, '11+'))]);
     expect((await leaderboard()).map((row) => row.points)).toEqual([0, 0, 0]);
 
     // 3 fours and a wide: 13 runs. Extras count.
     const last = await bowl(FOUR, FOUR, FOUR, WIDE, DOT, DOT, DOT);
     expect(last.endsOver).toBe(true);
-    expect((await leaderboard()).map((r) => [r.rank, r.name, r.points, r.exact])).toEqual([
-      [1, 'High', 10, 1],
-      [2, 'Middle', 3, 0],
-      [3, 'Low', 0, 0],
+    expect((await leaderboard()).map((r) => [r.rank, r.name, r.avatar, r.points, r.exact])).toEqual([
+      [1, 'High', 'crown', 10, 1],
+      [2, 'Middle', null, 3, 0],
+      [3, 'Low', null, 0, 0],
     ]);
     expect(await mine(low)).toEqual([{ ...guess(1, '0-5'), status: 'scored', points: 0 }]);
   });

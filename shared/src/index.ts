@@ -1,5 +1,6 @@
 // Types shared by client and server. More are added as each feature is built.
 export * from './scorecard.js';
+export * from './stickers.js';
 
 export const WS_PATH = '/ws';
 
@@ -112,12 +113,21 @@ export interface ApiError {
   error: string;
 }
 
+/** The teams of the demo match. */
+export const TEAM_NAMES = ['Mumbai Indians', 'Kolkata Knight Riders'] as const;
+
+/** The pictures a fan can choose at signup. Each one is a file in client/public/images/avatars. */
+export const AVATARS = ['bat', 'trophy', 'lion', 'tiger', 'eagle', 'fire', 'lightning', 'crown'] as const;
+export type Avatar = (typeof AVATARS)[number];
+
 /** What the API shows of a user. Never includes the password hash. */
 export interface PublicUser {
   id: number;
   email: string;
   name: string;
   role: Role;
+  /** Chosen at signup. Null: show the first letter of the name instead. */
+  avatar: Avatar | null;
 }
 
 /** Reply to signup and login. */
@@ -136,10 +146,14 @@ export interface Prediction {
   points: number | null;
 }
 
+/** How many fans chose each bucket for one over. */
+export type Votes = Record<Bucket, number>;
+
 export interface LeaderboardRow {
   rank: number;
   userId: number;
   name: string;
+  avatar: Avatar | null;
   points: number;
   /** How many overs this fan got exactly right. Breaks ties. */
   exact: number;
@@ -161,6 +175,7 @@ export interface ChatMessage {
   id: number;
   userId: number;
   name: string;
+  avatar: Avatar | null;
   text: string;
   ts: string;
 }

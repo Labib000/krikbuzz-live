@@ -17,7 +17,13 @@ export function requireAuth(db: Db, jwtSecret: string): RequestHandler {
     if (userId === null) throw new HttpError(401, 'Please log in');
 
     const [user] = await db
-      .select({ id: users.id, email: users.email, name: users.name, role: users.role })
+      .select({
+        id: users.id,
+        email: users.email,
+        name: users.name,
+        role: users.role,
+        avatar: users.avatar,
+      })
       .from(users)
       .where(eq(users.id, userId));
     if (!user) throw new HttpError(401, 'Please log in');

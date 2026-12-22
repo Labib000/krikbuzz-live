@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "favourite_team" text;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_favourite_team_valid" CHECK ("users"."favourite_team" in ('Mumbai Indians', 'Kolkata Knight Riders'));

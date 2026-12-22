@@ -1,5 +1,5 @@
-import type { Bucket, Prediction } from '@krikbuzz/shared';
-import { and, desc, eq } from 'drizzle-orm';
+import type { Bucket, Prediction, Votes } from '@krikbuzz/shared';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { balls, matches, predictions } from '../db/schema.js';
 import { HttpError } from '../middleware/errors.js';
@@ -57,4 +57,22 @@ export async function myPredictions(db: Db, matchId: string, userId: number): Pr
     .where(and(eq(predictions.userId, userId), eq(predictions.matchId, matchId)))
     .orderBy(desc(predictions.innings), desc(predictions.over))
     .limit(20);
+}
+
+/** How all fans voted on one over. Only for fans who have voted on it themselves, so nobody can copy the crowd. */
+export async function votesFor(db: Db, matchId: string, userId: number, innings: number, over: number): Promise<Votes> {
+  const rows = await db
+    .select({
+      bucket: predictions.bucket,
+      count: sql<number>`count(*)::int`,
+      hasMine: sql<boolean>`bool_or(${predictions.userId} = ${userId})`,
+    })
+    .from(predictions)
+    .where(and(eq(predictions.matchId, matchId), eq(predictions.innings, innings), eq(predictions.over, over)))
+    .groupBy(predictions.bucket);
+  if (!rows.some((row) => row.hasMine)) throw new HttpError(403, 'Predict this over first to see the votes');
+
+  const votes: Votes = { '0-5': 0, '6-10': 0, '11+': 0 };
+  for (const { bucket, count } of rows) votes[bucket] = count;
+  return votes;
 }
