@@ -1,16 +1,16 @@
-import type { BallMessage } from '@krikbuzz/shared';
+import type { MatchEvent } from '@krikbuzz/shared';
 import type { Redis } from 'ioredis';
 import { logger } from '../lib/logger.js';
 
 /** Redis channel that carries every event of a match to all server instances. */
 export const matchChannel = (matchId: string) => `match:${matchId}`;
 
-/** Announces a stored ball to every server instance. Call it only after the ball is saved. */
-export async function publishBall(redis: Redis, ball: BallMessage) {
+/** Sends an event to every server instance, which pass it on to their fans. Save it to the database first. */
+export async function publishEvent(redis: Redis, event: MatchEvent) {
   try {
-    await redis.publish(matchChannel(ball.matchId), JSON.stringify(ball));
+    await redis.publish(matchChannel(event.matchId), JSON.stringify(event));
   } catch (err) {
-    // The ball is already stored, so the hub finds it in the database when the next one arrives.
-    logger.error({ err, seq: ball.seq }, 'could not publish ball');
+    // Nothing is lost: it is already stored. The hub finds a missing ball in the database when the next one arrives.
+    logger.error({ err, type: event.type }, 'could not publish event');
   }
 }

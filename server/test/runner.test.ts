@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { BallMessage } from '@krikbuzz/shared';
+import type { BallMessage, MatchEvent } from '@krikbuzz/shared';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { ballsAfter } from '../src/db/balls.js';
 import { createDb } from '../src/db/client.js';
@@ -43,7 +43,10 @@ describe('Simulator', () => {
     const matchId = `test-${randomUUID()}`;
     const subscriber = createRedis(TEST_REDIS_URL);
     const published: BallMessage[] = [];
-    subscriber.on('message', (_channel, text) => published.push(JSON.parse(text) as BallMessage));
+    subscriber.on('message', (_channel, text) => {
+      const event = JSON.parse(text) as MatchEvent;
+      if (event.type === 'ball') published.push(event);
+    });
     await subscriber.subscribe(matchChannel(matchId));
 
     const simulator = await startSimulator(matchId);

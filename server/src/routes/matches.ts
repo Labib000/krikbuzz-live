@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { BallMessage, InningsCard, MatchDetail, MatchSummary } from '@krikbuzz/shared';
+import { type BallMessage, BUCKETS, type InningsCard, type MatchDetail, type MatchSummary } from '@krikbuzz/shared';
 import { eq } from 'drizzle-orm';
 import { Router } from 'express';
 import type { Redis } from 'ioredis';
@@ -10,11 +10,12 @@ import type { Db } from '../db/client.js';
 import { matches } from '../db/schema.js';
 import { logger } from '../lib/logger.js';
 import { parseBody } from '../lib/parseBody.js';
-import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import { currentUser, requireAdmin, requireAuth } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
-import { bowlNext } from '../sim/bowlNext.js';
-import { newInnings, toScore } from '../sim/engine.js';
-import { publishBall } from '../sim/publish.js';
+import { getLeaderboard } from '../predictions/leaderboard.js';
+import { myPredictions, savePrediction } from '../predictions/predictions.js';
+import { newInnings, OVERS_PER_INNINGS, toScore } from '../sim/engine.js';
+import { playBall } from '../sim/playBall.js';
 import { buildInningsCard } from '../sim/scorecard.js';
 import { teamsFor } from '../sim/teams.js';
 
@@ -36,6 +37,12 @@ function toSummary(match: typeof matches.$inferSelect): MatchSummary {
     score: toScore(state),
   };
 }
+
+const predictionSchema = z.object({
+  innings: z.number().int().min(1).max(2_147_483_647),
+  over: z.number().int().min(1).max(OVERS_PER_INNINGS),
+  bucket: z.enum(BUCKETS),
+});
 
 /** Extra balls to bowl right now. One over's worth at most. */
 const simulateSchema = z.object({ balls: z.number().int().min(1).max(6).default(1) });
@@ -83,16 +90,31 @@ export function createMatchesRouter(db: Db, redis: Redis, jwtSecret: string) {
     }
   });
 
+  router.get('/:id/leaderboard', async (req, res) => {
+    const match = await findMatch(req.params.id);
+    res.json({ leaderboard: await getLeaderboard(db, match.id) });
+  });
+
+  router.post('/:id/predictions', requireAuth(db, jwtSecret), async (req, res) => {
+    const input = parseBody(predictionSchema, req.body);
+    const prediction = await savePrediction(db, { ...input, userId: currentUser(res).id, matchId: String(req.params.id) });
+    res.status(201).json({ prediction });
+  });
+
+  /** The logged-in fan's own latest predictions. */
+  router.get('/:id/predictions/me', requireAuth(db, jwtSecret), async (req, res) => {
+    const match = await findMatch(String(req.params.id));
+    res.json({ predictions: await myPredictions(db, match.id, currentUser(res).id) });
+  });
+
   /** Admin only: bowls extra balls at once, on top of the normal ball every 2.5 s. */
   router.post('/:id/simulate', requireAuth(db, jwtSecret), requireAdmin, async (req, res) => {
     const { balls: count } = parseBody(simulateSchema, req.body);
     const match = await findMatch(String(req.params.id));
     const bowled: BallMessage[] = [];
-    // Safe on any instance, even while the simulator bowls: bowlNext() locks the match row.
+    // Safe on any instance, even while the simulator bowls: each ball locks the match row.
     for (let i = 0; i < count; i++) {
-      const ball = await bowlNext(db, match.id);
-      await publishBall(redis, ball);
-      bowled.push(ball);
+      bowled.push(await playBall(db, redis, match.id));
     }
     res.json({ balls: bowled });
   });

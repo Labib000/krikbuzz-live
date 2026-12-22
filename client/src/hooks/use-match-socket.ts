@@ -1,6 +1,6 @@
-import { type BallMessage, type MatchDetail, WS_PATH } from '@krikbuzz/shared'
+import { type BallMessage, type LeaderboardRow, type MatchDetail, type MatchEvent, WS_PATH } from '@krikbuzz/shared'
 import { useEffect, useState } from 'react'
-import { getMatch } from '@/lib/api'
+import { getLeaderboard, getMatch } from '@/lib/api'
 
 /** How many recent balls to load at first and to keep on screen. */
 const FEED_SIZE = 60
@@ -14,10 +14,12 @@ export interface LiveMatch {
   match: MatchDetail | null
   /** Oldest first. */
   balls: BallMessage[]
+  /** Null until it has loaded. */
+  leaderboard: LeaderboardRow[] | null
   status: ConnectionStatus
 }
 
-const EMPTY: LiveMatch = { match: null, balls: [], status: 'connecting' }
+const EMPTY: LiveMatch = { match: null, balls: [], leaderboard: null, status: 'connecting' }
 
 /**
  * Follows a match over a WebSocket. It remembers the last seq it received, and
@@ -54,11 +56,24 @@ export function useMatchSocket(matchId: string): LiveMatch {
       const socket = new WebSocket(`${scheme}://${location.host}${WS_PATH}?${query}`)
       ws = socket
       watchForSilence()
-      socket.onopen = () => setState((old) => ({ ...old, status: 'live' }))
-      socket.onmessage = (event: MessageEvent<string>) => onBall(JSON.parse(event.data) as BallMessage)
+      socket.onopen = () => {
+        setState((old) => ({ ...old, status: 'live' }))
+        // Only balls are replayed, so load the leaderboard again after each connection.
+        // If this fails, the next one arrives by itself at the end of the over.
+        getLeaderboard(matchId, abort.signal).then(showLeaderboard, () => {})
+      }
+      socket.onmessage = (message: MessageEvent<string>) => {
+        const event = JSON.parse(message.data) as MatchEvent
+        if (event.type === 'ball') onBall(event)
+        else if (event.type === 'leaderboard') showLeaderboard(event.leaderboard)
+      }
       socket.onclose = () => {
         if (ws === socket) retry()
       }
+    }
+
+    function showLeaderboard(leaderboard: LeaderboardRow[]) {
+      setState((old) => ({ ...old, leaderboard }))
     }
 
     function onBall(ball: BallMessage) {

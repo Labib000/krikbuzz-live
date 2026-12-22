@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { BallMessage } from '@krikbuzz/shared';
+import type { BallMessage, MatchEvent } from '@krikbuzz/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createDb } from '../src/db/client.js';
 import { createRedis } from '../src/lib/redis.js';
 import { bowlNext, ensureMatch } from '../src/sim/bowlNext.js';
+import { playBall } from '../src/sim/playBall.js';
 import { matchChannel } from '../src/sim/publish.js';
 import { MatchHub } from '../src/ws/hub.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-db.js';
@@ -84,7 +85,7 @@ describe('replay', () => {
       expect(fan.seqs).toEqual(range(fan.since + 1, 1110));
       fan.ws.close();
     }
-  });
+  }, 20_000); // Storing 1,110 balls takes a few seconds.
 
   it('a fan who drops and comes back with their last seq misses nothing', async () => {
     const matchId = await newMatch(3);
@@ -137,6 +138,21 @@ describe('live balls', () => {
     await reaches(fan, 5);
     expect(fan.seqs).toEqual([1, 2, 3, 4, 5]);
     fan.ws.close();
+  });
+});
+
+describe('other events', () => {
+  it('playBall sends the leaderboard to fans after the last ball of an over', async () => {
+    const matchId = await newMatch(0);
+    const ws = new WebSocket(`${one.url}/ws?matchId=${matchId}&since=0`);
+    const events: MatchEvent[] = [];
+    ws.on('message', (data) => events.push(JSON.parse(String(data)) as MatchEvent));
+    await new Promise((resolve) => ws.once('open', resolve));
+    let ball = await playBall(db, redis, matchId);
+    while (!ball.endsOver) ball = await playBall(db, redis, matchId);
+    await expect.poll(() => events.at(-1)).toEqual({ type: 'leaderboard', matchId, leaderboard: [] });
+    expect(events.filter((event) => event.type === 'ball')).toHaveLength(ball.seq);
+    ws.close();
   });
 });
 

@@ -4,7 +4,8 @@ export const WS_PATH = '/ws';
 export type Role = 'fan' | 'admin';
 
 /** Runs scored in one over, extras included. */
-export type Bucket = '0-5' | '6-10' | '11+';
+export const BUCKETS = ['0-5', '6-10', '11+'] as const;
+export type Bucket = (typeof BUCKETS)[number];
 
 export type ExtraType = 'wide' | 'no-ball';
 
@@ -49,6 +50,8 @@ export interface BallMessage {
   extraType: ExtraType | null;
   isLegal: boolean;
   wicket: Wicket | null;
+  /** True on the last ball of an over, or of an innings that ends mid-over. */
+  endsOver: boolean;
   /** The innings score after this ball. */
   score: Score;
   commentary: string;
@@ -118,3 +121,32 @@ export interface AuthResponse {
   token: string;
   user: PublicUser;
 }
+
+export interface Prediction {
+  innings: number;
+  over: number;
+  bucket: Bucket;
+  /** void: the innings ended before this over was bowled. */
+  status: 'pending' | 'scored' | 'void';
+  /** Null until scored: 10 for the right bucket, 3 for the one next to it, otherwise 0. */
+  points: number | null;
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  userId: number;
+  name: string;
+  points: number;
+  /** How many overs this fan got exactly right. Breaks ties. */
+  exact: number;
+}
+
+/** Sent over the WebSocket after each over, once its predictions are scored. */
+export interface LeaderboardMessage {
+  type: 'leaderboard';
+  matchId: string;
+  leaderboard: LeaderboardRow[];
+}
+
+/** Everything the server can send over the WebSocket. */
+export type MatchEvent = BallMessage | LeaderboardMessage;

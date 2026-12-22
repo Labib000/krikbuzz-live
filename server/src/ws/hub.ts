@@ -1,6 +1,6 @@
 import { type IncomingMessage, type Server, STATUS_CODES } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { type BallMessage, WS_PATH } from '@krikbuzz/shared';
+import { type BallMessage, type MatchEvent, WS_PATH } from '@krikbuzz/shared';
 import { eq } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -129,7 +129,13 @@ export class MatchHub {
   private onRedisMessage(channel: string, text: string) {
     const room = this.rooms.get(channel.slice(matchChannel('').length));
     if (!room) return; // Nobody on this instance is watching.
-    const ball = JSON.parse(text) as BallMessage;
+    const event = JSON.parse(text) as MatchEvent;
+    if (event.type !== 'ball') {
+      // Only balls are replayed and kept in order. Anything else goes straight to everyone.
+      for (const client of room.clients) sendText(client, text);
+      return;
+    }
+    const ball = event;
     room.queue = room.queue
       .then(() => this.deliver(room, ball, text))
       .catch((err: unknown) => logger.error({ err, seq: ball.seq }, 'could not deliver ball'));
@@ -149,7 +155,6 @@ export class MatchHub {
     room.lastSeq = Math.max(room.lastSeq, ball.seq);
     for (const client of room.clients) {
       if (client.waiting) client.waiting.push(ball);
-      else if (client.ws.bufferedAmount > MAX_UNSENT_BYTES) client.ws.terminate();
       else sendBall(client, ball, text);
     }
   }
@@ -172,7 +177,13 @@ export class MatchHub {
 function sendBall(client: Client, ball: BallMessage, text: string) {
   if (ball.seq <= client.lastSeq) return; // Already sent.
   client.lastSeq = ball.seq;
-  client.ws.send(text);
+  sendText(client, text);
+}
+
+function sendText(client: Client, text: string) {
+  // The size check is for live fans: a replay is already sent in batches that wait for the fan.
+  if (!client.waiting && client.ws.bufferedAmount > MAX_UNSENT_BYTES) client.ws.terminate();
+  else client.ws.send(text);
 }
 
 /** Resolves when everything sent so far has been written out, or the connection is gone. */

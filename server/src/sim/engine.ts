@@ -37,6 +37,8 @@ export interface Delivery {
   extraType: ExtraType | null;
   isLegal: boolean;
   wicket: Wicket | null;
+  /** Last ball of the over, or of an innings that ends mid-over. */
+  endsOver: boolean;
   scoreRuns: number;
   scoreWickets: number;
   scoreLegalBalls: number;
@@ -111,6 +113,7 @@ export function bowl(state: MatchState, rng: Rng): { delivery: Delivery; next: M
     legalBalls: state.legalBalls + (isLegal ? 1 : 0),
   };
 
+  const inningsOver = isInningsOver(after);
   const delivery: Delivery = {
     innings: state.innings,
     over: overIndex + 1,
@@ -125,13 +128,14 @@ export function bowl(state: MatchState, rng: Rng): { delivery: Delivery; next: M
     extraType,
     isLegal,
     wicket,
+    endsOver: inningsOver || (isLegal && after.legalBalls % BALLS_PER_OVER === 0),
     scoreRuns: after.runs,
     scoreWickets: after.wickets,
     scoreLegalBalls: after.legalBalls,
     target: state.target,
   };
 
-  if (isInningsOver(after)) return { delivery, next: startNextInnings(after) };
+  if (inningsOver) return { delivery, next: startNextInnings(after) };
 
   if (wicket) {
     after.striker = state.nextBatter;

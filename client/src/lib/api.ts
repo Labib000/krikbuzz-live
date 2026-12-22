@@ -1,4 +1,13 @@
-import type { ApiError, AuthResponse, BallMessage, MatchDetail, PublicUser } from '@krikbuzz/shared'
+import type {
+  ApiError,
+  AuthResponse,
+  BallMessage,
+  Bucket,
+  LeaderboardRow,
+  MatchDetail,
+  Prediction,
+  PublicUser,
+} from '@krikbuzz/shared'
 
 // Kept in localStorage so a reload doesn't log the fan out. A script injected into the page could
 // read it, so the server's security headers only allow scripts from our own site.
@@ -50,6 +59,13 @@ export const signup = (body: { email: string; password: string; name: string }) 
 export const login = (body: { email: string; password: string }) =>
   request<AuthResponse>('/auth/login', { method: 'POST', body })
 export const getMe = (signal?: AbortSignal) => request<{ user: PublicUser }>('/auth/me', { signal })
+
+export const getLeaderboard = async (id: string, signal?: AbortSignal) =>
+  (await request<{ leaderboard: LeaderboardRow[] }>(`/matches/${id}/leaderboard`, { signal })).leaderboard
+export const getMyPredictions = async (id: string, signal?: AbortSignal) =>
+  (await request<{ predictions: Prediction[] }>(`/matches/${id}/predictions/me`, { signal })).predictions
+export const predict = async (id: string, body: { innings: number; over: number; bucket: Bucket }) =>
+  (await request<{ prediction: Prediction }>(`/matches/${id}/predictions`, { method: 'POST', body })).prediction
 
 /** Admin only: bowls extra balls right now. */
 export const simulate = (id: string, balls: number) =>

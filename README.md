@@ -41,12 +41,16 @@ Errors are always `{ "error": "message" }`.
 | `POST /api/auth/login` `{ email, password }` | 200 `{ token, user }`. Wrong details 401, too many wrong passwords 429 |
 | `GET /api/auth/me` (token) | `{ user }` |
 | `POST /api/matches/:id/simulate` `{ balls? }` (admin) | Bowls 1 to 6 extra balls now (default 1) and returns `{ "balls": [...] }`. No token 401, not an admin 403 |
+| `POST /api/matches/:id/predictions` `{ innings, over, bucket }` (token) | 201 `{ prediction }`. Bad input 400, over already started or already predicted 409 |
+| `GET /api/matches/:id/predictions/me` (token) | `{ predictions }`: your latest 20 |
+| `GET /api/matches/:id/leaderboard` | `{ leaderboard: [{ rank, userId, name, points, exact }] }`: top 50 |
 
 Send the token as `Authorization: Bearer <token>`. It lasts 7 days. `user` is `{ id, email, name, role }`, and `role` is `fan` or `admin`.
 
 ### WebSocket
 Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first, in order, followed by live balls.
 - Each ball is one JSON message with the shape below, sent once.
+- After each over there is also `{ "type": "leaderboard", "matchId", "leaderboard": [...] }`. It is not replayed.
 - Without `since`, only live balls are sent.
 - A bad `since` or missing `matchId` is refused with 400, an unknown match with 404.
 
@@ -55,7 +59,7 @@ Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first,
 {
   "type": "ball", "matchId": "demo", "seq": 1042, "innings": 9, "over": 4, "legalBall": 3,
   "batter": "A. Rao", "nonStriker": "K. Bedi", "bowler": "Y. Chauhan",
-  "runs": 1, "batRuns": 0, "extras": 1, "extraType": "wide", "isLegal": false, "wicket": null,
+  "runs": 1, "batRuns": 0, "extras": 1, "extraType": "wide", "isLegal": false, "wicket": null, "endsOver": false,
   "score": { "runs": 31, "wickets": 1, "legalBalls": 21, "overs": "3.3", "runRate": 8.86, "target": null },
   "commentary": "Y. Chauhan to A. Rao, wide.", "commentarySource": "template", "ts": "2026-12-23T10:00:00.000Z"
 }
@@ -64,6 +68,13 @@ Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first,
 - `innings` never resets either: 1 and 2 are the first match, 3 and 4 the second.
 - `over` is 1-based. `legalBall` counts legal balls in the over so far.
 - `runs` is the total for the delivery, extras included. Wides and no-balls aren't legal balls.
+
+## Prediction rules
+- `bucket` is `0-5`, `6-10` or `11+`: all runs in the over, extras included.
+- Any over that hasn't started is open, in the current or the next innings. An over starts with its first delivery, even a wide.
+- One prediction per fan per over, and it can't be changed.
+- Scored when the over ends: 10 for the right bucket, 3 for the one next to it on either side, otherwise 0.
+- If an innings ends mid-over, that over is scored as it stands. Predictions for overs never bowled become `void`.
 
 ## How the simulator works
 - The `demo` match loops forever: 20 overs a side, one ball every 2.5 s, fictional teams.

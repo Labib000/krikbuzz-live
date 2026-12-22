@@ -2,6 +2,7 @@ import type { BallMessage } from '@krikbuzz/shared';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { balls, matches } from '../db/schema.js';
+import { scoreOver, voidUnplayedOvers } from '../predictions/scoring.js';
 import { templateLine } from './commentary.js';
 import { bowl, newInnings, type Rng, toScore } from './engine.js';
 import { TEAMS } from './teams.js';
@@ -26,6 +27,7 @@ export function toBallMessage(row: BallRow): BallMessage {
     extraType: row.extraType,
     isLegal: row.isLegal,
     wicket: row.wicket,
+    endsOver: row.endsOver,
     score: toScore({
       runs: row.scoreRuns,
       wickets: row.scoreWickets,
@@ -48,8 +50,8 @@ export async function ensureMatch(db: Db, matchId: string) {
 
 /**
  * Bowls and stores one ball. The state is read from the database every time, so
- * nothing is lost in a restart. The ball and the new state are saved in one
- * transaction: both are stored, or neither is.
+ * nothing is lost in a restart. The ball, the new state and any prediction points
+ * are saved in one transaction: all are stored, or none is.
  */
 export async function bowlNext(db: Db, matchId: string, rng: Rng = Math.random): Promise<BallMessage> {
   return db.transaction(async (tx) => {
@@ -71,6 +73,10 @@ export async function bowlNext(db: Db, matchId: string, rng: Rng = Math.random):
       })
       .returning();
     await tx.update(matches).set({ lastSeq: seq, state: next }).where(eq(matches.id, matchId));
+    if (delivery.endsOver) {
+      await scoreOver(tx, matchId, delivery.innings, delivery.over);
+      if (next.innings !== delivery.innings) await voidUnplayedOvers(tx, matchId, delivery.innings);
+    }
     return toBallMessage(row!);
   });
 }

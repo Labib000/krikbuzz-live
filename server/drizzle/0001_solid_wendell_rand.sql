@@ -1,0 +1,1 @@
+ALTER TABLE "balls" ADD COLUMN "ends_over" boolean DEFAULT false NOT NULL;

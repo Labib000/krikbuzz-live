@@ -1,10 +1,12 @@
 import { BallFeed } from '@/components/BallFeed'
+import { Leaderboard } from '@/components/Leaderboard'
+import { PredictPanel } from '@/components/PredictPanel'
 import { Scoreboard } from '@/components/Scoreboard'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMatchSocket } from '@/hooks/use-match-socket'
 
 export function MatchPage() {
-  const { match, balls, status } = useMatchSocket('demo')
+  const { match, balls, leaderboard, status } = useMatchSocket('demo')
 
   return (
     <main className="grid gap-4">
@@ -20,6 +22,8 @@ export function MatchPage() {
       {match ? (
         <>
           <Scoreboard match={match} balls={balls} isLive={status === 'live'} />
+          <PredictPanel matchId={match.id} lastBall={balls.at(-1)} />
+          <Leaderboard rows={leaderboard} />
           <BallFeed balls={balls} />
         </>
       ) : (

@@ -69,6 +69,7 @@ export const balls = pgTable(
     extraType: text('extra_type').$type<ExtraType>(),
     isLegal: boolean('is_legal').notNull(),
     wicket: jsonb('wicket').$type<Wicket>(),
+    endsOver: boolean('ends_over').notNull().default(false),
     // The innings score after this ball. Overs and run rate are worked out from these.
     scoreRuns: integer('score_runs').notNull(),
     scoreWickets: integer('score_wickets').notNull(),
