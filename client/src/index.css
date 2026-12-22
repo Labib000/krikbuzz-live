@@ -1,6 +1,64 @@
-:root {
-  font-family: system-ui, sans-serif;
-  color-scheme: light dark;
+@import 'tailwindcss';
+
+/* The names shadcn/ui components use, mapped to the colours below. */
+@theme inline {
+  --radius-lg: 0.625rem;
+  --radius-md: 0.5rem;
+  --radius-sm: 0.375rem;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--primary);
 }
-body { margin: 0; }
-main { max-width: 640px; margin: 0 auto; padding: 1rem; }
+
+/* Pitch green on a calm background. Follows the phone's light or dark setting. */
+:root {
+  color-scheme: light dark;
+  --background: #f6f8f6;
+  --foreground: #0d1a12;
+  --card: #ffffff;
+  --primary: #15703c;
+  --primary-foreground: #ffffff;
+  --muted: #e9efea;
+  --muted-foreground: #4d5c52;
+  --destructive: #c62828;
+  --destructive-foreground: #b3201f;
+  --border: #d9e2db;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a120d;
+    --foreground: #eef5f0;
+    --card: #121c16;
+    --primary: #4ccb7f;
+    --primary-foreground: #06210f;
+    --muted: #1d2a22;
+    --muted-foreground: #a0b1a6;
+    --destructive: #c62828;
+    --destructive-foreground: #ff8a80;
+    --border: #26352b;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
