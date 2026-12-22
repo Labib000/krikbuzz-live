@@ -1,0 +1,47 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+
+let clientDir: string;
+let app: ReturnType<typeof createApp>;
+
+beforeAll(() => {
+  clientDir = mkdtempSync(path.join(tmpdir(), 'krikbuzz-client-'));
+  mkdirSync(path.join(clientDir, 'assets'));
+  writeFileSync(path.join(clientDir, 'index.html'), '<h1>site</h1>');
+  writeFileSync(path.join(clientDir, 'assets', 'app-abc.js'), 'let a');
+  app = createApp({ clientDir });
+});
+afterAll(() => rmSync(clientDir, { recursive: true }));
+
+describe('website', () => {
+  it.each(['/', '/login'])('serves the page at %s without long caching', async (url) => {
+    const res = await request(app).get(url).set('Accept', 'text/html');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('site');
+    expect(res.headers['cache-control']).toBe('no-cache');
+  });
+
+  it('caches hashed assets forever', async () => {
+    const res = await request(app).get('/assets/app-abc.js');
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toContain('immutable');
+  });
+});
+
+describe('errors', () => {
+  it.each(['/api/nope', '/ws', '/assets/old.js', '/missing.png'])('%s is a JSON 404, not the page', async (url) => {
+    const res = await request(app).get(url).set('Accept', 'text/html');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'Not found' });
+  });
+
+  it('answers malformed JSON with 400', async () => {
+    const res = await request(app).post('/api/x').set('Content-Type', 'application/json').send('{bad');
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'Bad request' });
+  });
+});
