@@ -3,18 +3,23 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createDb } from '../src/db/client.js';
+import { createRedis } from '../src/lib/redis.js';
 import { bowlNext, ensureMatch } from '../src/sim/bowlNext.js';
-import { TEST_DATABASE_URL } from './test-db.js';
+import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-db.js';
 
 const { pool, db } = createDb(TEST_DATABASE_URL);
-const app = createApp({ db });
+const redis = createRedis(TEST_REDIS_URL);
+const app = createApp({ db, redis, jwtSecret: 'x'.repeat(32) });
 const TOTAL = 1100; // More than one database batch (1000).
 
 beforeAll(async () => {
   await ensureMatch(db, 'demo');
   for (let i = 0; i < TOTAL; i++) await bowlNext(db, 'demo');
 }, 60_000);
-afterAll(() => pool.end());
+afterAll(async () => {
+  redis.disconnect();
+  await pool.end();
+});
 
 const getBalls = async (query: string) =>
   (await request(app).get(`/api/matches/demo/balls${query}`).expect(200)).body.balls as BallMessage[];

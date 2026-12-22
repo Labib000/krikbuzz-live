@@ -4,15 +4,24 @@ import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import type { Redis } from 'ioredis';
 import type { Db } from './db/client.js';
 import { apiNotFound, errorHandler } from './middleware/errors.js';
+import { createAuthRouter } from './routes/auth.js';
 import { createMatchesRouter } from './routes/matches.js';
 
 // Works from both src/ (dev) and dist/ (production): each is one level inside server/.
 const DEFAULT_CLIENT_DIR = fileURLToPath(new URL('../../client/dist', import.meta.url));
 
+export interface AppDeps {
+  db: Db;
+  redis: Redis;
+  jwtSecret: string;
+  clientDir?: string;
+}
+
 // The Express app on its own, so tests can use it without opening a port.
-export function createApp({ db, clientDir = DEFAULT_CLIENT_DIR }: { db: Db; clientDir?: string }) {
+export function createApp({ db, redis, jwtSecret, clientDir = DEFAULT_CLIENT_DIR }: AppDeps) {
   const app = express();
   // Railway puts one proxy in front of us; trust it so req.ip is the fan's address.
   app.set('trust proxy', 1);
@@ -32,7 +41,8 @@ export function createApp({ db, clientDir = DEFAULT_CLIENT_DIR }: { db: Db; clie
     res.json({ status: 'ok' });
   });
 
-  app.use('/api/matches', createMatchesRouter(db));
+  app.use('/api/auth', createAuthRouter(db, redis, jwtSecret));
+  app.use('/api/matches', createMatchesRouter(db, redis, jwtSecret));
 
   // Must stay after every API route and before the website fallback.
   app.use(['/api', '/ws'], apiNotFound);

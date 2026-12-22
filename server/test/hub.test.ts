@@ -8,7 +8,7 @@ import { WebSocket } from 'ws';
 import { createDb } from '../src/db/client.js';
 import { createRedis } from '../src/lib/redis.js';
 import { bowlNext, ensureMatch } from '../src/sim/bowlNext.js';
-import { matchChannel } from '../src/sim/runner.js';
+import { matchChannel } from '../src/sim/publish.js';
 import { MatchHub } from '../src/ws/hub.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-db.js';
 

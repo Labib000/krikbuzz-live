@@ -104,3 +104,17 @@ export interface MatchDetail extends MatchSummary {
 export interface ApiError {
   error: string;
 }
+
+/** What the API shows of a user. Never includes the password hash. */
+export interface PublicUser {
+  id: number;
+  email: string;
+  name: string;
+  role: Role;
+}
+
+/** Reply to signup and login. */
+export interface AuthResponse {
+  token: string;
+  user: PublicUser;
+}

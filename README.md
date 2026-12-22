@@ -21,7 +21,7 @@ npm run dev               # server :4000, client :5173
 | Script | What it does |
 |---|---|
 | `npm run dev` | shared (watch) + server + client |
-| `npm test` | server tests (vitest + supertest); needs `infra:up`, uses its own `krikbuzz_test` database |
+| `npm test` | server tests (vitest + supertest); needs `infra:up`, uses its own `krikbuzz_test_*` databases |
 | `npm run load-test -w server -- <url> <seconds>` | 50 fans, 10 of them reconnecting; checks that nothing is missed and every delay is under 1 s |
 | `npm run typecheck` | type-check all packages |
 | `npm run db:generate` | generate a migration from `server/src/db/schema.ts` |
@@ -37,6 +37,12 @@ Errors are always `{ "error": "message" }`.
 | `GET /api/matches` | `{ "matches": [...] }` with the current score |
 | `GET /api/matches/:id` | one match plus `scorecard` for the innings of the current match |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ "balls": [...] }`: every ball after `seq`, in order. `since` defaults to 0; a bad value is a 400 |
+| `POST /api/auth/signup` `{ email, password, name }` | 201 `{ token, user }`. Bad input 400, email already used 409 |
+| `POST /api/auth/login` `{ email, password }` | 200 `{ token, user }`. Wrong details 401, too many wrong passwords 429 |
+| `GET /api/auth/me` (token) | `{ user }` |
+| `POST /api/matches/:id/simulate` `{ balls? }` (admin) | Bowls 1 to 6 extra balls now (default 1) and returns `{ "balls": [...] }`. No token 401, not an admin 403 |
+
+Send the token as `Authorization: Bearer <token>`. It lasts 7 days. `user` is `{ id, email, name, role }`, and `role` is `fan` or `admin`.
 
 ### WebSocket
 Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first, in order, followed by live balls.
@@ -69,3 +75,8 @@ Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first,
 - On connect, the server holds live balls, replays the missed ones from Postgres, then sends the held ones and skips duplicates by `seq`.
 - Redis pub/sub can lose a message. If an instance sees a jump in `seq`, it loads the missing balls from Postgres.
 - The browser reconnects by itself with its last `seq`, waiting a little longer (with a random part) after each failure.
+
+## Auth and roles
+- Passwords are hashed with argon2id. Ten wrong passwords for one email from one address block that pair for 15 minutes.
+- Everyone who signs up is a fan. The only admin is the account in `ADMIN_EMAIL` and `ADMIN_PASSWORD`, set up each time the server starts.
+- The role is read from the database on every request, not from the token.

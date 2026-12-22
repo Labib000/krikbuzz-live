@@ -1,13 +1,56 @@
-import type { ApiError, MatchDetail } from '@krikbuzz/shared'
+import type { ApiError, AuthResponse, BallMessage, MatchDetail, PublicUser } from '@krikbuzz/shared'
 
-async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`/api${path}`, { signal })
+// Kept in localStorage so a reload doesn't log the fan out. A script injected into the page could
+// read it, so the server's security headers only allow scripts from our own site.
+const TOKEN_KEY = 'krikbuzz-token'
+export const getToken = () => localStorage.getItem(TOKEN_KEY)
+export function saveToken(token: string | null) {
+  if (token === null) localStorage.removeItem(TOKEN_KEY)
+  else localStorage.setItem(TOKEN_KEY, token)
+}
+
+/** `status` is the HTTP status, or 0 when the server could not be reached. */
+export class RequestError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}) {
+  const headers: Record<string, string> = {}
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal,
+    })
+  } catch {
+    throw new RequestError(0, 'Can’t reach the server. Check your connection and try again.')
+  }
   if (!res.ok) {
     // A proxy error page isn't JSON, so fall back to the status code.
     const body = (await res.json().catch(() => null)) as ApiError | null
-    throw new Error(body?.error ?? `Request failed (${res.status})`)
+    throw new RequestError(res.status, body?.error ?? `Request failed (${res.status})`)
   }
   return (await res.json()) as T
 }
 
-export const getMatch = (id: string, signal?: AbortSignal) => getJson<MatchDetail>(`/matches/${id}`, signal)
+export const getMatch = (id: string, signal?: AbortSignal) => request<MatchDetail>(`/matches/${id}`, { signal })
+
+export const signup = (body: { email: string; password: string; name: string }) =>
+  request<AuthResponse>('/auth/signup', { method: 'POST', body })
+export const login = (body: { email: string; password: string }) =>
+  request<AuthResponse>('/auth/login', { method: 'POST', body })
+export const getMe = (signal?: AbortSignal) => request<{ user: PublicUser }>('/auth/me', { signal })
+
+/** Admin only: bowls extra balls right now. */
+export const simulate = (id: string, balls: number) =>
+  request<{ balls: BallMessage[] }>(`/matches/${id}/simulate`, { method: 'POST', body: { balls } })

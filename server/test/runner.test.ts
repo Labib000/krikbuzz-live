@@ -6,7 +6,8 @@ import { ballsAfter } from '../src/db/balls.js';
 import { createDb } from '../src/db/client.js';
 import { createRedis } from '../src/lib/redis.js';
 import { LeaderLock } from '../src/sim/leaderLock.js';
-import { matchChannel, Simulator } from '../src/sim/runner.js';
+import { matchChannel } from '../src/sim/publish.js';
+import { Simulator } from '../src/sim/runner.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-db.js';
 
 const { pool, db } = createDb(TEST_DATABASE_URL);

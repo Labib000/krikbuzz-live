@@ -1,34 +1,36 @@
-import { BallFeed } from '@/components/BallFeed'
-import { Scoreboard } from '@/components/Scoreboard'
-import { Skeleton } from '@/components/ui/skeleton'
-import { useMatchSocket } from '@/hooks/use-match-socket'
+import { BrowserRouter, Link, Route, Routes } from 'react-router'
+import { AuthProvider } from '@/auth/AuthProvider'
+import { Layout } from '@/components/Layout'
+import { AdminPage } from '@/pages/AdminPage'
+import { AuthPage } from '@/pages/AuthPage'
+import { MatchPage } from '@/pages/MatchPage'
 
 export default function App() {
-  const { match, balls, status } = useMatchSocket('demo')
-
   return (
-    <main className="mx-auto grid max-w-2xl gap-4 p-4">
-      <h1 className="text-xl font-bold">Krikbuzz Live</h1>
-      {/* Always present, so screen readers announce the message when it appears. */}
-      <div role="status">
-        {status === 'reconnecting' && (
-          <p className="rounded-md border bg-card px-4 py-3 text-sm text-destructive-foreground">
-            Connection lost. Reconnecting… You won’t miss a ball.
-          </p>
-        )}
-      </div>
-      {match ? (
-        <>
-          <Scoreboard match={match} balls={balls} isLive={status === 'live'} />
-          <BallFeed balls={balls} />
-        </>
-      ) : (
-        <div role="status" className="grid gap-4">
-          <span className="sr-only">Loading the match</span>
-          <Skeleton className="h-56" />
-          <Skeleton className="h-96" />
-        </div>
-      )}
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<MatchPage />} />
+            {/* The keys make React start with an empty form when switching between the two. */}
+            <Route path="login" element={<AuthPage key="login" mode="login" />} />
+            <Route path="signup" element={<AuthPage key="signup" mode="signup" />} />
+            <Route path="admin" element={<AdminPage />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  )
+}
+
+function NotFound() {
+  return (
+    <main>
+      <h1 className="text-xl font-bold">Page not found</h1>
+      <Link to="/" className="text-primary underline">
+        Go to the live match
+      </Link>
     </main>
   )
 }

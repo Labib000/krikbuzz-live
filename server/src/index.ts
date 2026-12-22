@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { createApp } from './app.js';
+import { seedAdmin } from './auth/seedAdmin.js';
 import { loadConfig } from './config.js';
 import { createDb } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
@@ -11,11 +12,12 @@ import { MatchHub } from './ws/hub.js';
 const config = loadConfig();
 const { pool, db } = createDb(config.DATABASE_URL);
 await runMigrations(pool);
+await seedAdmin(db, config.ADMIN_EMAIL, config.ADMIN_PASSWORD);
 const redis = createRedis(config.REDIS_URL);
 const simulator = new Simulator(db, redis, 'demo');
 await simulator.start();
 
-const server = createServer(createApp({ db }));
+const server = createServer(createApp({ db, redis, jwtSecret: config.JWT_SECRET }));
 // The WebSocket hub shares this HTTP server, on /ws.
 const subscriber = createRedis(config.REDIS_URL);
 const hub = new MatchHub(db, subscriber);

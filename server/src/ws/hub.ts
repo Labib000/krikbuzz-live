@@ -9,7 +9,7 @@ import type { Db } from '../db/client.js';
 import { matches } from '../db/schema.js';
 import { logger } from '../lib/logger.js';
 import { sinceSchema } from '../routes/matches.js';
-import { matchChannel } from '../sim/runner.js';
+import { matchChannel } from '../sim/publish.js';
 
 const HEARTBEAT_MS = 25_000;
 /** A fan this many unsent bytes behind is too slow. We drop them; they reconnect with `since`. */

@@ -3,13 +3,18 @@ import { pipeline } from 'node:stream/promises';
 import type { BallMessage, InningsCard, MatchDetail, MatchSummary } from '@krikbuzz/shared';
 import { eq } from 'drizzle-orm';
 import { Router } from 'express';
+import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import { ballsAfter, ballsFromInnings } from '../db/balls.js';
 import type { Db } from '../db/client.js';
 import { matches } from '../db/schema.js';
 import { logger } from '../lib/logger.js';
+import { parseBody } from '../lib/parseBody.js';
+import { requireAdmin, requireAuth } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
+import { bowlNext } from '../sim/bowlNext.js';
 import { newInnings, toScore } from '../sim/engine.js';
+import { publishBall } from '../sim/publish.js';
 import { buildInningsCard } from '../sim/scorecard.js';
 import { teamsFor } from '../sim/teams.js';
 
@@ -32,7 +37,10 @@ function toSummary(match: typeof matches.$inferSelect): MatchSummary {
   };
 }
 
-export function createMatchesRouter(db: Db) {
+/** Extra balls to bowl right now. One over's worth at most. */
+const simulateSchema = z.object({ balls: z.number().int().min(1).max(6).default(1) });
+
+export function createMatchesRouter(db: Db, redis: Redis, jwtSecret: string) {
   const router = Router();
 
   async function findMatch(id: string) {
@@ -73,6 +81,20 @@ export function createMatchesRouter(db: Db) {
       // Part of the reply is already sent, so it can't become an error page. The connection is closed.
       logger.warn({ err }, 'balls response stopped early');
     }
+  });
+
+  /** Admin only: bowls extra balls at once, on top of the normal ball every 2.5 s. */
+  router.post('/:id/simulate', requireAuth(db, jwtSecret), requireAdmin, async (req, res) => {
+    const { balls: count } = parseBody(simulateSchema, req.body);
+    const match = await findMatch(String(req.params.id));
+    const bowled: BallMessage[] = [];
+    // Safe on any instance, even while the simulator bowls: bowlNext() locks the match row.
+    for (let i = 0; i < count; i++) {
+      const ball = await bowlNext(db, match.id);
+      await publishBall(redis, ball);
+      bowled.push(ball);
+    }
+    res.json({ balls: bowled });
   });
 
   return router;
