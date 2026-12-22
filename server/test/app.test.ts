@@ -4,6 +4,10 @@ import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
+import { createDb } from '../src/db/client.js';
+import { TEST_DATABASE_URL } from './test-db.js';
+
+const { db } = createDb(TEST_DATABASE_URL);
 
 let clientDir: string;
 let app: ReturnType<typeof createApp>;
@@ -13,7 +17,7 @@ beforeAll(() => {
   mkdirSync(path.join(clientDir, 'assets'));
   writeFileSync(path.join(clientDir, 'index.html'), '<h1>site</h1>');
   writeFileSync(path.join(clientDir, 'assets', 'app-abc.js'), 'let a');
-  app = createApp({ clientDir });
+  app = createApp({ db, clientDir });
 });
 afterAll(() => rmSync(clientDir, { recursive: true }));
 

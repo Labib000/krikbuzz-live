@@ -26,3 +26,33 @@ npm run dev               # server :4000, client :5173
 | `npm run db:generate` | generate a migration from `server/src/db/schema.ts` |
 | `npm run db:migrate` | apply migrations by hand (the server also applies them at startup) |
 # krikbuzz-live
+
+## API
+Errors are always `{ "error": "message" }`.
+
+| Request | Response |
+|---|---|
+| `GET /api/health` | `{ "status": "ok" }` |
+| `GET /api/matches` | `{ "matches": [...] }` with the current score |
+| `GET /api/matches/:id` | one match plus `scorecard` for the innings of the current match |
+| `GET /api/matches/:id/balls?since=<seq>` | `{ "balls": [...] }`: every ball after `seq`, in order. `since` defaults to 0; a bad value is a 400 |
+
+### Ball
+```json
+{
+  "type": "ball", "matchId": "demo", "seq": 1042, "innings": 9, "over": 4, "legalBall": 3,
+  "batter": "A. Rao", "nonStriker": "K. Bedi", "bowler": "Y. Chauhan",
+  "runs": 1, "batRuns": 0, "extras": 1, "extraType": "wide", "isLegal": false, "wicket": null,
+  "score": { "runs": 31, "wickets": 1, "legalBalls": 21, "overs": "3.3", "runRate": 8.86, "target": null },
+  "commentary": "Y. Chauhan to A. Rao, wide.", "commentarySource": "template", "ts": "2026-12-23T10:00:00.000Z"
+}
+```
+- `seq` goes up by exactly 1 per ball and never resets.
+- `innings` never resets either: 1 and 2 are the first match, 3 and 4 the second.
+- `over` is 1-based. `legalBall` counts legal balls in the over so far.
+- `runs` is the total for the delivery, extras included. Wides and no-balls aren't legal balls.
+
+## How the simulator works
+- The `demo` match loops forever: 20 overs a side, one ball every 2.5 s, fictional teams.
+- Each ball and the new match state are saved in one transaction, then published on Redis. A restart resumes from the database.
+- With several server instances, a Redis lock picks the one that bowls. If it crashes, another takes over after about 5 s.

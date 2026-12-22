@@ -15,7 +15,7 @@ const simulator = new Simulator(db, redis, 'demo');
 await simulator.start();
 
 // The WebSocket hub will attach to this same HTTP server on /ws.
-const server = createServer(createApp());
+const server = createServer(createApp({ db }));
 server.listen(config.PORT, () => logger.info(`server listening on port ${config.PORT}`));
 
 // Railway sends SIGTERM before replacing the server on each deploy.
