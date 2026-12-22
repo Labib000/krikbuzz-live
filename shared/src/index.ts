@@ -14,6 +14,92 @@ export interface Wicket {
   player: string;
 }
 
+/** An innings score at one moment. */
+export interface Score {
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  /** Cricket notation: "3.4" is 3 overs and 4 legal balls. */
+  overs: string;
+  /** Runs per over, to 2 decimals. */
+  runRate: number;
+  /** Runs needed to win; null in the first innings of a match. */
+  target: number | null;
+}
+
+/** One delivery. The same shape over REST and WebSocket. */
+export interface BallMessage {
+  type: 'ball';
+  matchId: string;
+  /** Goes up by exactly 1 per ball and never resets. */
+  seq: number;
+  /** Never resets either: 1 and 2 are the first match, 3 and 4 the second. */
+  innings: number;
+  /** 1-based. */
+  over: number;
+  /** Legal balls bowled in this over so far, including this one if it is legal. */
+  legalBall: number;
+  batter: string;
+  nonStriker: string;
+  bowler: string;
+  /** Total for the delivery: batRuns + extras. */
+  runs: number;
+  batRuns: number;
+  extras: number;
+  extraType: ExtraType | null;
+  isLegal: boolean;
+  wicket: Wicket | null;
+  /** The innings score after this ball. */
+  score: Score;
+  commentary: string;
+  commentarySource: 'ai' | 'template';
+  /** When the ball was bowled (ISO 8601). */
+  ts: string;
+}
+
+export interface MatchSummary {
+  id: string;
+  teamA: string;
+  teamB: string;
+  status: 'live';
+  lastSeq: number;
+  innings: number;
+  battingTeam: string;
+  bowlingTeam: string;
+  score: Score;
+}
+
+export interface BattingRow {
+  player: string;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  /** How the batter got out; null means not out. */
+  out: Wicket['kind'] | null;
+}
+
+export interface BowlingRow {
+  player: string;
+  overs: string;
+  runs: number;
+  wickets: number;
+}
+
+export interface InningsCard {
+  innings: number;
+  battingTeam: string;
+  score: Score;
+  extras: number;
+  batting: BattingRow[];
+  bowling: BowlingRow[];
+}
+
+/** GET /api/matches/:id. `scorecard` has the innings of the match being played now. */
+export interface MatchDetail extends MatchSummary {
+  scorecard: InningsCard[];
+}
+
 /** Every error response has this shape. */
 export interface ApiError {
   error: string;
