@@ -1,11 +1,10 @@
-import type { ExtraType, Score, Wicket } from '@krikbuzz/shared';
+import { BALLS_PER_OVER, type ExtraType, formatOvers, type Score, type Wicket } from '@krikbuzz/shared';
 import { teamsFor } from './teams.js';
 
 // The rules of the match as pure functions: no database, no clock, no hidden state.
 // The same state and the same random numbers always give the same ball, so it is easy to test.
 
 export const OVERS_PER_INNINGS = 20;
-export const BALLS_PER_OVER = 6;
 const LEGAL_BALLS_PER_INNINGS = OVERS_PER_INNINGS * BALLS_PER_OVER;
 const PLAYERS = 11;
 const BOWLERS = 5;
@@ -162,11 +161,6 @@ function isInningsOver(state: MatchState) {
 function startNextInnings(ended: MatchState): MatchState {
   const target = ended.innings % 2 === 1 ? ended.runs + 1 : null;
   return newInnings(ended.innings + 1, target);
-}
-
-/** Legal balls as cricket overs: 22 → "3.4". */
-export function formatOvers(legalBalls: number) {
-  return `${Math.floor(legalBalls / BALLS_PER_OVER)}.${legalBalls % BALLS_PER_OVER}`;
 }
 
 export function toScore(s: { runs: number; wickets: number; legalBalls: number; target: number | null }): Score {

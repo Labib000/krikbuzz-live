@@ -7,6 +7,7 @@ import { createApp } from '../src/app.js';
 import { createDb } from '../src/db/client.js';
 import { createRedis } from '../src/lib/redis.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-db.js';
+import { noAi } from './fake-llm.js';
 
 const { db } = createDb(TEST_DATABASE_URL);
 const redis = createRedis(TEST_REDIS_URL);
@@ -19,7 +20,7 @@ beforeAll(() => {
   mkdirSync(path.join(clientDir, 'assets'));
   writeFileSync(path.join(clientDir, 'index.html'), '<h1>site</h1>');
   writeFileSync(path.join(clientDir, 'assets', 'app-abc.js'), 'let a');
-  app = createApp({ db, redis, jwtSecret: 'x'.repeat(32), clientDir });
+  app = createApp({ db, redis, llm: noAi, jwtSecret: 'x'.repeat(32), clientDir });
 });
 afterAll(() => {
   redis.disconnect();

@@ -3,9 +3,9 @@
 Real-time cricket match centre with AI: live scoreboard, ball-by-ball feed, predictions, leaderboard, fan chat and "Ask the match".
 
 ## Stack
-- **client/**: React + Vite (TypeScript), mobile-first
+- **client/**: React + Vite (TypeScript), Tailwind + shadcn/ui, mobile-first, dark and light theme
 - **server/**: Express 5 API + `ws` WebSocket hub + ball simulator
-- **shared/**: types shared by client and server
+- **shared/**: types, and the scorecard calculation used by both server and browser
 - Postgres (Drizzle ORM), Redis (pub/sub), Gemini and Groq (commentary, Q&A, moderation)
 - One deployment: in production the server also serves the built client, so the site, `/api` and `/ws` share one URL
 
@@ -35,7 +35,7 @@ Errors are always `{ "error": "message" }`.
 |---|---|
 | `GET /api/health` | `{ "status": "ok" }` |
 | `GET /api/matches` | `{ "matches": [...] }` with the current score |
-| `GET /api/matches/:id` | one match plus `scorecard` for the innings of the current match |
+| `GET /api/matches/:id` | one match plus `scorecard` for the innings of the current match, and `firstSeq`, the `seq` of that match's first ball |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ "balls": [...] }`: every ball after `seq`, in order. `since` defaults to 0; a bad value is a 400 |
 | `POST /api/auth/signup` `{ email, password, name }` | 201 `{ token, user }`. Bad input 400, email already used 409 |
 | `POST /api/auth/login` `{ email, password }` | 200 `{ token, user }`. Wrong details 401, too many wrong passwords 429 |
@@ -44,6 +44,9 @@ Errors are always `{ "error": "message" }`.
 | `POST /api/matches/:id/predictions` `{ innings, over, bucket }` (token) | 201 `{ prediction }`. Bad input 400, over already started or already predicted 409 |
 | `GET /api/matches/:id/predictions/me` (token) | `{ predictions }`: your latest 20 |
 | `GET /api/matches/:id/leaderboard` | `{ leaderboard: [{ rank, userId, name, points, exact }] }`: top 50 |
+| `POST /api/matches/:id/chat` `{ text }` (token) | 201 `{ message }`. 1 to 300 characters, otherwise 400. Abusive 422, more than 5 in 10 s 429 with `Retry-After` |
+| `GET /api/matches/:id/chat` | `{ messages }`: the latest 50, oldest first |
+| `DELETE /api/matches/:id/chat/:messageId` (admin) | Removes a message for everyone |
 
 Send the token as `Authorization: Bearer <token>`. It lasts 7 days. `user` is `{ id, email, name, role }`, and `role` is `fan` or `admin`.
 
@@ -51,6 +54,7 @@ Send the token as `Authorization: Bearer <token>`. It lasts 7 days. `user` is `{
 Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first, in order, followed by live balls.
 - Each ball is one JSON message with the shape below, sent once.
 - After each over there is also `{ "type": "leaderboard", "matchId", "leaderboard": [...] }`. It is not replayed.
+- Chat arrives as `{ "type": "chat", "id", "userId", "name", "text", "ts" }`, and removed messages as `{ "type": "chat-deleted", "id" }`. Neither is replayed.
 - Without `since`, only live balls are sent.
 - A bad `since` or missing `matchId` is refused with 400, an unknown match with 404.
 
@@ -76,6 +80,11 @@ Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first,
 - Scored when the over ends: 10 for the right bucket, 3 for the one next to it on either side, otherwise 0.
 - If an innings ends mid-over, that over is scored as it stands. Predictions for overs never bowled become `void`.
 
+## Chat moderation
+- Clear abuse (English and Hinglish) is blocked by a local word list. Everything else is judged by AI.
+- Three models are tried in order, with 1.5 s in total. If none answers, a stricter word list decides, so the chat keeps working.
+- The rate limit is a sliding window in Redis, shared by all server instances. Blocked messages count.
+
 ## How the simulator works
 - The `demo` match loops forever: 20 overs a side, one ball every 2.5 s, fictional teams.
 - Each ball and the new match state are saved in one transaction, then published on Redis. A restart resumes from the database.
@@ -91,3 +100,12 @@ Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first,
 - Passwords are hashed with argon2id. Ten wrong passwords for one email from one address block that pair for 15 minutes.
 - Everyone who signs up is a fan. The only admin is the account in `ADMIN_EMAIL` and `ADMIN_PASSWORD`, set up each time the server starts.
 - The role is read from the database on every request, not from the token.
+
+## User interface
+- Phones have tabs at the bottom, tablets two columns, desktops three. Checked from 320 px to 1920 px.
+- The browser works out the scorecard from the balls it receives, with the same code as the server.
+- Fours, sixes and wickets are celebrated only when they were just bowled, never after a replay, and not when the device asks for reduced motion.
+- Screen readers hear wickets and ends of overs, not every ball.
+
+## Photo credits
+From Unsplash, stored in `client/public/images`: stadium by Aditya Chandegara (cropped, lower part blurred), cricket ball by Alessandro Bogliari.

@@ -1,13 +1,16 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import compression from 'compression';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import type { Redis } from 'ioredis';
+import type { Llm } from './ai/llm.js';
 import type { Db } from './db/client.js';
 import { apiNotFound, errorHandler } from './middleware/errors.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createChatRouter } from './routes/chat.js';
 import { createMatchesRouter } from './routes/matches.js';
 
 // Works from both src/ (dev) and dist/ (production): each is one level inside server/.
@@ -17,11 +20,12 @@ export interface AppDeps {
   db: Db;
   redis: Redis;
   jwtSecret: string;
+  llm: Llm;
   clientDir?: string;
 }
 
 // The Express app on its own, so tests can use it without opening a port.
-export function createApp({ db, redis, jwtSecret, clientDir = DEFAULT_CLIENT_DIR }: AppDeps) {
+export function createApp({ db, redis, jwtSecret, llm, clientDir = DEFAULT_CLIENT_DIR }: AppDeps) {
   const app = express();
   // Railway puts one proxy in front of us; trust it so req.ip is the fan's address.
   app.set('trust proxy', 1);
@@ -33,6 +37,8 @@ export function createApp({ db, redis, jwtSecret, clientDir = DEFAULT_CLIENT_DIR
       },
     }),
   );
+  // Sends text such as our JavaScript at about a third of its size.
+  app.use(compression());
   // Any origin may call the API: auth is a Bearer token, never a cookie, so other sites can't borrow a login.
   app.use(cors());
   app.use(express.json({ limit: '16kb' }));
@@ -43,6 +49,7 @@ export function createApp({ db, redis, jwtSecret, clientDir = DEFAULT_CLIENT_DIR
 
   app.use('/api/auth', createAuthRouter(db, redis, jwtSecret));
   app.use('/api/matches', createMatchesRouter(db, redis, jwtSecret));
+  app.use('/api/matches', createChatRouter(db, redis, jwtSecret, llm));
 
   // Must stay after every API route and before the website fallback.
   app.use(['/api', '/ws'], apiNotFound);

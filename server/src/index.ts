@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { HttpLlm } from './ai/llm.js';
 import { createApp } from './app.js';
 import { seedAdmin } from './auth/seedAdmin.js';
 import { loadConfig } from './config.js';
@@ -17,7 +18,10 @@ const redis = createRedis(config.REDIS_URL);
 const simulator = new Simulator(db, redis, 'demo');
 await simulator.start();
 
-const server = createServer(createApp({ db, redis, jwtSecret: config.JWT_SECRET }));
+const llm = new HttpLlm({ gemini: config.GEMINI_API_KEY, groq: config.GROQ_API_KEY });
+if (!config.GEMINI_API_KEY || !config.GROQ_API_KEY) logger.warn('an AI key is missing; some AI features will use fallbacks');
+
+const server = createServer(createApp({ db, redis, jwtSecret: config.JWT_SECRET, llm }));
 // The WebSocket hub shares this HTTP server, on /ws.
 const subscriber = createRedis(config.REDIS_URL);
 const hub = new MatchHub(db, subscriber);

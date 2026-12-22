@@ -1,38 +1,185 @@
+import { CircleDot, ClipboardList, MessageCircle, Target } from 'lucide-react'
+import { type ReactNode, useRef, useState } from 'react'
+import { useAuth } from '@/auth/context'
 import { BallFeed } from '@/components/BallFeed'
+import { ChatPanel } from '@/components/ChatPanel'
+import { Crease } from '@/components/Crease'
 import { Leaderboard } from '@/components/Leaderboard'
+import { MiniScore } from '@/components/MiniScore'
 import { PredictPanel } from '@/components/PredictPanel'
 import { Scoreboard } from '@/components/Scoreboard'
+import { ScorecardPanel } from '@/components/ScorecardPanel'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Welcome } from '@/components/Welcome'
 import { useMatchSocket } from '@/hooks/use-match-socket'
+import { useMediaQuery } from '@/hooks/use-media-query'
+import { cn } from '@/lib/utils'
 
 export function MatchPage() {
-  const { match, balls, leaderboard, status } = useMatchSocket('demo')
+  const { match, balls, liveBall, leaderboard, chat, loadFailed, status } = useMatchSocket('demo')
+  const { user, loading } = useAuth()
+  const isTablet = useMediaQuery('(min-width: 48rem)')
+  const isDesktop = useMediaQuery('(min-width: 80rem)')
+  // Kept here, so they survive a phone being turned sideways, which switches to another layout.
+  const [section, setSection] = useState('live')
+  const [chatText, setChatText] = useState('')
+  const showWelcome = !user && !loading
+
+  if (!match) return <Loading reconnecting={status === 'reconnecting'} />
+
+  const feed = <BallFeed match={match} balls={balls} />
+  const predict = (
+    <div className="flex flex-col gap-4">
+      <PredictPanel matchId={match.id} lastBall={balls.at(-1)} />
+      {/* On desktop it stays in view next to the long scorecard. */}
+      <div className="xl:sticky xl:top-32">
+        <Leaderboard rows={leaderboard} failed={loadFailed} />
+      </div>
+    </div>
+  )
+  const chatPanel = <ChatPanel matchId={match.id} messages={chat} failed={loadFailed} text={chatText} setText={setChatText} />
+  const scorecard = <ScorecardPanel match={match} balls={balls} />
 
   return (
-    <main className="grid gap-4">
-      <h1 className="sr-only">Live match</h1>
+    <main id="main" className="mx-auto max-w-[90rem] p-4 max-md:pb-24">
+      <h1 className="sr-only">
+        {match.teamA} against {match.teamB}, live
+      </h1>
       {/* Always present, so screen readers announce the message when it appears. */}
-      <div role="status">
-        {status === 'reconnecting' && (
-          <p className="rounded-md border bg-card px-4 py-3 text-sm text-destructive-foreground">
-            Connection lost. Reconnecting… You won’t miss a ball.
-          </p>
-        )}
+      <div role="status" className="sr-only">
+        {status === 'reconnecting' && 'Connection lost. Reconnecting. You won’t miss a ball.'}
       </div>
-      {match ? (
-        <>
-          <Scoreboard match={match} balls={balls} isLive={status === 'live'} />
-          <PredictPanel matchId={match.id} lastBall={balls.at(-1)} />
-          <Leaderboard rows={leaderboard} />
-          <BallFeed balls={balls} />
-        </>
-      ) : (
-        <div role="status" className="grid gap-4">
-          <span className="sr-only">Loading the match</span>
-          <Skeleton className="h-56" />
-          <Skeleton className="h-96" />
+      <MiniScore match={match} balls={balls} status={status} />
+
+      <div className={cn('mb-4 grid gap-4', showWelcome && 'xl:grid-cols-[minmax(0,1fr)_22rem]')}>
+        <Scoreboard match={match} balls={balls} liveBall={liveBall} status={status}>
+          <Crease balls={balls} />
+        </Scoreboard>
+        {showWelcome && <Welcome />}
+      </div>
+
+      {isDesktop && (
+        <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4">
+          <div className="grid content-start gap-4">
+            {feed}
+            {scorecard}
+          </div>
+          {predict}
+          <div className="sticky top-32 self-start">{chatPanel}</div>
         </div>
       )}
+      {isTablet && !isDesktop && (
+        <div className="grid grid-cols-2 items-start gap-4">
+          {feed}
+          <SectionTabs
+            // The live feed is always visible here, so it has no tab.
+            active={section === 'live' ? 'predict' : section}
+            onChange={setSection}
+            sections={[
+              { id: 'predict', label: 'Predict', icon: <Target />, content: predict },
+              { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel },
+              { id: 'scorecard', label: 'Scorecard', icon: <ClipboardList />, content: scorecard },
+            ]}
+          />
+        </div>
+      )}
+      {!isTablet && (
+        <SectionTabs
+          atBottom
+          active={section}
+          onChange={setSection}
+          sections={[
+            { id: 'live', label: 'Live', icon: <CircleDot />, content: feed },
+            { id: 'predict', label: 'Predict', icon: <Target />, content: predict },
+            { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel },
+            { id: 'scorecard', label: 'Scorecard', icon: <ClipboardList />, content: scorecard },
+          ]}
+        />
+      )}
+    </main>
+  )
+}
+
+interface Section {
+  id: string
+  label: string
+  icon: ReactNode
+  content: ReactNode
+}
+
+interface SectionTabsProps {
+  sections: Section[]
+  active: string
+  onChange: (id: string) => void
+  atBottom?: boolean
+}
+
+/** Shows one section at a time. On phones the buttons sit at the bottom, in reach of a thumb. */
+function SectionTabs({ sections, active, onChange, atBottom = false }: SectionTabsProps) {
+  const tabs = useRef<HTMLDivElement>(null)
+
+  /** On a phone the big score fills the screen, so move down to the section. "Live" goes back up to the score. */
+  function scrollToSection(id: string) {
+    if (!atBottom) return
+    if (id === 'live') window.scrollTo({ top: 0 })
+    else tabs.current?.scrollIntoView()
+  }
+
+  return (
+    <Tabs ref={tabs} value={active} onValueChange={onChange} className="min-w-0 gap-4">
+      <TabsList
+        aria-label="Match sections"
+        className={cn(
+          'h-auto w-full gap-1 rounded-lg border bg-card p-1',
+          atBottom && 'fixed inset-x-0 bottom-0 z-40 rounded-none border-x-0 border-b-0 pb-[max(0.25rem,env(safe-area-inset-bottom))]',
+        )}
+      >
+        {sections.map(({ id, label, icon }) => (
+          <TabsTrigger
+            key={id}
+            value={id}
+            // Not in onValueChange: tapping the open tab again should scroll too.
+            onClick={() => scrollToSection(id)}
+            className={cn(
+              'h-12 text-muted-foreground data-[state=active]:bg-muted data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-muted data-[state=active]:[&_svg]:text-primary',
+              atBottom && 'h-14 flex-col gap-0.5 text-xs [&_svg:not([class*=size-])]:size-5',
+            )}
+          >
+            {icon}
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {sections.map(({ id, content }) => (
+        // forceMount keeps hidden sections alive, so a half-typed chat message survives switching.
+        // tabIndex: everything useful inside can be focused, so the section itself doesn't need a stop.
+        <TabsContent
+          key={id}
+          value={id}
+          forceMount
+          tabIndex={-1}
+          className={cn('data-[state=inactive]:hidden', atBottom && 'min-h-[calc(100dvh-12rem)]')}
+        >
+          {content}
+        </TabsContent>
+      ))}
+    </Tabs>
+  )
+}
+
+function Loading({ reconnecting }: { reconnecting: boolean }) {
+  return (
+    <main id="main" className="mx-auto grid max-w-[90rem] gap-4 p-4">
+      <p role="status" className={reconnecting ? 'rounded-lg border bg-card p-4' : 'sr-only'}>
+        {reconnecting ? 'Can’t reach the match right now. Trying again…' : 'Loading the match'}
+      </p>
+      <Skeleton className="h-72" />
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Skeleton className="h-96" />
+        <Skeleton className="h-96 max-md:hidden" />
+        <Skeleton className="h-96 max-xl:hidden" />
+      </div>
     </main>
   )
 }

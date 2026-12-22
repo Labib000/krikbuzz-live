@@ -1,12 +1,20 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { type BallMessage, BUCKETS, type InningsCard, type MatchDetail, type MatchSummary } from '@krikbuzz/shared';
-import { eq } from 'drizzle-orm';
+import {
+  type BallMessage,
+  BUCKETS,
+  buildInningsCard,
+  firstInningsOfMatch,
+  type InningsCard,
+  type MatchDetail,
+  type MatchSummary,
+} from '@krikbuzz/shared';
 import { Router } from 'express';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import { ballsAfter, ballsFromInnings } from '../db/balls.js';
 import type { Db } from '../db/client.js';
+import { getMatch } from '../db/matches.js';
 import { matches } from '../db/schema.js';
 import { logger } from '../lib/logger.js';
 import { parseBody } from '../lib/parseBody.js';
@@ -16,7 +24,6 @@ import { getLeaderboard } from '../predictions/leaderboard.js';
 import { myPredictions, savePrediction } from '../predictions/predictions.js';
 import { newInnings, OVERS_PER_INNINGS, toScore } from '../sim/engine.js';
 import { playBall } from '../sim/playBall.js';
-import { buildInningsCard } from '../sim/scorecard.js';
 import { teamsFor } from '../sim/teams.js';
 
 /** `since` arrives as text. Whole numbers only, up to the largest Postgres integer. */
@@ -50,11 +57,7 @@ const simulateSchema = z.object({ balls: z.number().int().min(1).max(6).default(
 export function createMatchesRouter(db: Db, redis: Redis, jwtSecret: string) {
   const router = Router();
 
-  async function findMatch(id: string) {
-    const [match] = await db.select().from(matches).where(eq(matches.id, id));
-    if (!match) throw new HttpError(404, 'Match not found');
-    return match;
-  }
+  const findMatch = (id: string) => getMatch(db, id);
 
   router.get('/', async (_req, res) => {
     const rows = await db.select().from(matches);
@@ -63,13 +66,13 @@ export function createMatchesRouter(db: Db, redis: Redis, jwtSecret: string) {
 
   router.get('/:id', async (req, res) => {
     const summary = toSummary(await findMatch(req.params.id));
-    // A match is an odd innings and the even one after it.
-    const firstInnings = summary.innings % 2 === 1 ? summary.innings : summary.innings - 1;
+    const firstInnings = firstInningsOfMatch(summary.innings);
     const all = await ballsFromInnings(db, summary.id, firstInnings);
     const scorecard = [firstInnings, firstInnings + 1]
-      .map((innings) => buildInningsCard(all.filter((ball) => ball.innings === innings)))
+      .map((innings) => buildInningsCard(all.filter((ball) => ball.innings === innings), teamsFor(innings).batting.name))
       .filter((card): card is InningsCard => card !== null);
-    res.json({ ...summary, scorecard } satisfies MatchDetail);
+    const firstSeq = all[0]?.seq ?? summary.lastSeq + 1;
+    res.json({ ...summary, firstSeq, scorecard } satisfies MatchDetail);
   });
 
   router.get('/:id/balls', async (req, res) => {

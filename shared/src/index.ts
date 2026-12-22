@@ -1,4 +1,6 @@
 // Types shared by client and server. More are added as each feature is built.
+export * from './scorecard.js';
+
 export const WS_PATH = '/ws';
 
 export type Role = 'fan' | 'admin';
@@ -100,6 +102,8 @@ export interface InningsCard {
 
 /** GET /api/matches/:id. `scorecard` has the innings of the match being played now. */
 export interface MatchDetail extends MatchSummary {
+  /** The seq of the current match's first ball, or of the next ball if none is bowled yet. */
+  firstSeq: number;
   scorecard: InningsCard[];
 }
 
@@ -149,4 +153,23 @@ export interface LeaderboardMessage {
 }
 
 /** Everything the server can send over the WebSocket. */
-export type MatchEvent = BallMessage | LeaderboardMessage;
+export type MatchEvent = BallMessage | LeaderboardMessage | ChatMessage | ChatDeletedMessage;
+
+export interface ChatMessage {
+  type: 'chat';
+  matchId: string;
+  id: number;
+  userId: number;
+  name: string;
+  text: string;
+  ts: string;
+}
+
+/** An admin removed a message. */
+export interface ChatDeletedMessage {
+  type: 'chat-deleted';
+  matchId: string;
+  id: number;
+}
+
+export const CHAT_MAX_LENGTH = 300;

@@ -1,5 +1,5 @@
 import type { AuthResponse, PublicUser } from '@krikbuzz/shared'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { AuthContext } from '@/auth/context'
 import { getMe, getToken, RequestError, saveToken } from '@/lib/api'
 
@@ -44,10 +44,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(session.user)
     setLoading(false)
   }
-  function logout() {
+  // useCallback keeps it the same function, so effects that use it don't run again on every render.
+  const logout = useCallback(() => {
     saveToken(null)
     setUser(null)
-  }
+  }, [])
 
   return <AuthContext value={{ user, loading, setSession, logout }}>{children}</AuthContext>
 }

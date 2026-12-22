@@ -1,4 +1,4 @@
-import type { BallMessage, MatchDetail } from '@krikbuzz/shared';
+import { type BallMessage, firstInningsOfMatch, type MatchDetail } from '@krikbuzz/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -6,10 +6,11 @@ import { createDb } from '../src/db/client.js';
 import { createRedis } from '../src/lib/redis.js';
 import { bowlNext, ensureMatch } from '../src/sim/bowlNext.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-db.js';
+import { noAi } from './fake-llm.js';
 
 const { pool, db } = createDb(TEST_DATABASE_URL);
 const redis = createRedis(TEST_REDIS_URL);
-const app = createApp({ db, redis, jwtSecret: 'x'.repeat(32) });
+const app = createApp({ db, redis, llm: noAi, jwtSecret: 'x'.repeat(32) });
 const TOTAL = 1100; // More than one database batch (1000).
 
 beforeAll(async () => {
@@ -57,8 +58,12 @@ describe('GET /api/matches/:id/balls', () => {
 
 describe('GET /api/matches/:id', () => {
   it('has a scorecard that adds up to the score', async () => {
-    const { scorecard } = (await request(app).get('/api/matches/demo').expect(200)).body as MatchDetail;
+    const { scorecard, firstSeq, innings } = (await request(app).get('/api/matches/demo').expect(200)).body as MatchDetail;
     expect(scorecard.length).toBeGreaterThan(0);
+    // firstSeq is where a browser starts to load the current match.
+    const current = await getBalls(`?since=${firstSeq - 1}`);
+    expect(current[0]?.innings).toBe(firstInningsOfMatch(innings));
+    expect((await getBalls(`?since=${firstSeq - 2}`))[0]?.innings).toBeLessThan(firstInningsOfMatch(innings));
     for (const card of scorecard) {
       const batRuns = card.batting.reduce((sum, row) => sum + row.runs, 0);
       expect(batRuns + card.extras).toBe(card.score.runs);

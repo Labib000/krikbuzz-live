@@ -1,4 +1,4 @@
-import type { BallMessage, Score } from '@krikbuzz/shared'
+import { type BallMessage, type BattingRow, type BowlingRow, buildInningsCard } from '@krikbuzz/shared'
 
 /** Innings never reset: 1 and 2 are match 1, 3 and 4 are match 2. */
 export function inningsLabel(innings: number) {
@@ -16,22 +16,74 @@ export function ballLabel(ball: BallMessage): { short: string; spoken: string } 
   return { short: String(ball.runs), spoken: ball.runs === 1 ? '1 run' : `${ball.runs} runs` }
 }
 
-/** "Need 45 runs from 30 balls", the result once it is decided, or null when nobody is chasing. */
-export function chaseText(score: Score) {
-  if (score.target === null) return null
-  const runs = score.target - score.runs
-  const balls = 120 - score.legalBalls
-  if (runs <= 0) return 'Chase complete!'
-  if (balls === 0 || score.wickets === 10) return runs === 1 ? 'Match tied' : `Fell short by ${runs - 1} ${runs === 2 ? 'run' : 'runs'}`
-  return `Need ${runs} ${runs === 1 ? 'run' : 'runs'} from ${balls} ${balls === 1 ? 'ball' : 'balls'}`
+/** What the match needs now: "Need 45 runs from 30 balls", or the result once an innings has ended. Null in a first innings. */
+export function situation(match: Teams, lastBall: BallMessage | undefined, short = false) {
+  if (!lastBall) return null
+  if (endsInnings(lastBall)) return inningsResult(match, lastBall)
+  const { target, runs, legalBalls } = lastBall.score
+  if (target === null) return null
+  const needed = target - runs
+  const balls = 120 - legalBalls
+  if (short) return `Need ${needed} off ${balls}`
+  return `Need ${needed} ${needed === 1 ? 'run' : 'runs'} from ${balls} ${balls === 1 ? 'ball' : 'balls'}`
+}
+
+/** The last word on an innings, shown until the next one starts. */
+function inningsResult(match: Teams, { innings, score }: BallMessage) {
+  const batting = teamBatting(match, innings)
+  const bowling = teamBatting(match, innings + 1)
+  if (score.target === null) return `${bowling} need ${score.runs + 1} to win`
+  const wicketsLeft = 10 - score.wickets
+  if (score.runs >= score.target) return `${batting} won by ${wicketsLeft} ${wicketsLeft === 1 ? 'wicket' : 'wickets'}`
+  const shortBy = score.target - 1 - score.runs
+  if (shortBy === 0) return 'Match tied'
+  return `${bowling} won by ${shortBy} ${shortBy === 1 ? 'run' : 'runs'}`
 }
 
 /** The next over that hasn't started, which is the one fans predict. */
 export function nextOver(lastBall: BallMessage | undefined): { innings: number; over: number } {
   if (!lastBall) return { innings: 1, over: 1 }
-  const { score, innings, over } = lastBall
-  const inningsOver =
-    score.wickets === 10 || score.legalBalls === 120 || (score.target !== null && score.runs >= score.target)
+  const { innings, over } = lastBall
   // During the 20th over, the next one is the first over of the next innings.
-  return inningsOver || over === 20 ? { innings: innings + 1, over: 1 } : { innings, over: over + 1 }
+  return endsInnings(lastBall) || over === 20 ? { innings: innings + 1, over: 1 } : { innings, over: over + 1 }
+}
+
+/** Has the innings of this ball ended with it? */
+export function endsInnings(ball: BallMessage) {
+  const { score } = ball
+  return score.wickets === 10 || score.legalBalls === 120 || (score.target !== null && score.runs >= score.target)
+}
+
+interface Teams {
+  teamA: string
+  teamB: string
+}
+
+export function teamBatting(match: Teams, innings: number) {
+  return innings % 2 === 1 ? match.teamA : match.teamB
+}
+
+export interface Crease {
+  /** Null when a wicket has just fallen: the next batter's name comes with the next ball. */
+  striker: BattingRow | null
+  nonStriker: BattingRow | null
+  bowler: BowlingRow
+}
+
+/** Who is batting and bowling after the newest ball, with their figures. Null between innings. */
+export function atTheCrease(balls: BallMessage[]): Crease | null {
+  const last = balls.at(-1)
+  if (!last || endsInnings(last)) return null
+  const card = buildInningsCard(
+    balls.filter((ball) => ball.innings === last.innings),
+    '',
+  )
+  const bowler = card?.bowling.find((row) => row.player === last.bowler)
+  if (!card || !bowler) return null
+
+  const batter = (name: string) => card.batting.find((row) => row.player === name && row.out === null) ?? null
+  // Batters swap ends after an odd number of runs, and again at the end of the over.
+  const swapped = (last.batRuns % 2 === 1) !== last.endsOver
+  const [striker, nonStriker] = swapped ? [last.nonStriker, last.batter] : [last.batter, last.nonStriker]
+  return { striker: batter(striker), nonStriker: batter(nonStriker), bowler }
 }

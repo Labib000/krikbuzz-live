@@ -1,9 +1,21 @@
-import type { BallMessage, BattingRow, BowlingRow, InningsCard } from '@krikbuzz/shared';
-import { formatOvers } from './engine.js';
-import { teamsFor } from './teams.js';
+import type { BallMessage, BattingRow, BowlingRow, InningsCard } from './index.js';
+
+// Used by the server and the browser, so both always work out the same scorecard.
+
+export const BALLS_PER_OVER = 6;
+
+/** Legal balls as cricket overs: 22 → "3.4". */
+export function formatOvers(legalBalls: number) {
+  return `${Math.floor(legalBalls / BALLS_PER_OVER)}.${legalBalls % BALLS_PER_OVER}`;
+}
+
+/** A match is an odd innings and the even one after it. Returns the odd one. */
+export function firstInningsOfMatch(innings: number) {
+  return innings % 2 === 1 ? innings : innings - 1;
+}
 
 /** Adds up the balls of one innings (in seq order) into a scorecard. */
-export function buildInningsCard(balls: BallMessage[]): InningsCard | null {
+export function buildInningsCard(balls: BallMessage[], battingTeam: string): InningsCard | null {
   const last = balls.at(-1);
   if (!last) return null;
 
@@ -39,7 +51,7 @@ export function buildInningsCard(balls: BallMessage[]): InningsCard | null {
 
   return {
     innings: last.innings,
-    battingTeam: teamsFor(last.innings).batting.name,
+    battingTeam,
     score: last.score,
     extras,
     batting: [...batting.values()],

@@ -7,6 +7,9 @@ const envSchema = z
     DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//, 'must start with postgres://'),
     REDIS_URL: z.string().regex(/^rediss?:\/\//, 'must start with redis://'),
     JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
+    // Optional: without them the AI features use their fallbacks.
+    GEMINI_API_KEY: z.string().trim().default(''),
+    GROQ_API_KEY: z.string().trim().default(''),
     ADMIN_EMAIL: z.email(),
     ADMIN_PASSWORD: z.string().min(8, 'must be at least 8 characters'),
   })

@@ -11,11 +11,12 @@ import { matches, balls as ballsTable, users } from '../src/db/schema.js';
 import { createRedis } from '../src/lib/redis.js';
 import { bowlNext, ensureMatch } from '../src/sim/bowlNext.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-db.js';
+import { noAi } from './fake-llm.js';
 
 const { pool, db } = createDb(TEST_DATABASE_URL);
 const redis = createRedis(TEST_REDIS_URL);
 const jwtSecret = 'test-secret-that-is-32-characters!';
-const app = createApp({ db, redis, jwtSecret });
+const app = createApp({ db, redis, llm: noAi, jwtSecret });
 const matchId = `test-${randomUUID()}`;
 const ADMIN = { email: `admin-${randomUUID()}@example.com`, password: 'admin-pass' };
 

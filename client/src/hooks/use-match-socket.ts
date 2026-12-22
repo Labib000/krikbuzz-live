@@ -1,25 +1,44 @@
-import { type BallMessage, type LeaderboardRow, type MatchDetail, type MatchEvent, WS_PATH } from '@krikbuzz/shared'
+import {
+  type BallMessage,
+  type ChatMessage,
+  firstInningsOfMatch,
+  type LeaderboardRow,
+  type MatchDetail,
+  type MatchEvent,
+  WS_PATH,
+} from '@krikbuzz/shared'
 import { useEffect, useState } from 'react'
-import { getLeaderboard, getMatch } from '@/lib/api'
+import { getChat, getLeaderboard, getMatch } from '@/lib/api'
 
-/** How many recent balls to load at first and to keep on screen. */
-const FEED_SIZE = 60
+/** Balls to keep from before the current match, so the feed isn't empty when a new match starts. */
+const OLDER_BALLS = 30
+/** More new balls than this at once means we are catching up, not watching live. */
+const LIVE_BATCH = 6
+const CHAT_SIZE = 100
 /** A ball comes every 2.5 s, so this much silence means the connection is dead. */
 const SILENCE_MS = 10_000
 const MAX_RETRY_MS = 10_000
+/** How long to wait before loading the leaderboard and chat again after a failure. */
+const LOAD_RETRY_MS = 5_000
 
 export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting'
 
 export interface LiveMatch {
   match: MatchDetail | null
-  /** Oldest first. */
+  /** The current match and a few balls before it, oldest first. */
   balls: BallMessage[]
+  /** The newest ball, if it was just bowled. Null after a replay, so old balls are never celebrated. */
+  liveBall: BallMessage | null
   /** Null until it has loaded. */
   leaderboard: LeaderboardRow[] | null
+  /** Oldest first. Null until it has loaded. */
+  chat: ChatMessage[] | null
+  /** The leaderboard or chat couldn't be loaded. It is tried again by itself. */
+  loadFailed: boolean
   status: ConnectionStatus
 }
 
-const EMPTY: LiveMatch = { match: null, balls: [], leaderboard: null, status: 'connecting' }
+const EMPTY: LiveMatch = { match: null, balls: [], liveBall: null, leaderboard: null, chat: null, loadFailed: false, status: 'connecting' }
 
 /**
  * Follows a match over a WebSocket. It remembers the last seq it received, and
@@ -38,18 +57,26 @@ export function useMatchSocket(matchId: string): LiveMatch {
     // A long replay can be thousands of balls. Collecting them avoids redrawing the page for each one.
     let fresh: BallMessage[] = []
     let drawTimer: ReturnType<typeof setTimeout> | undefined
+    let loadTimer: ReturnType<typeof setTimeout> | undefined
+    let connectedAt = 0
+    let connecting = false
 
     async function connect() {
-      clearTimeout(retryTimer)
+      // Coming back online can ask for a connection while one is already being made.
+      if (connecting || ws) return
+      connecting = true
       try {
         if (lastSeq === null) {
           const match = await getMatch(matchId, abort.signal)
-          lastSeq = Math.max(0, match.lastSeq - FEED_SIZE)
+          // From the first ball of the match, so the browser can work out the whole scorecard.
+          lastSeq = Math.max(0, Math.min(match.firstSeq - 1, match.lastSeq - OLDER_BALLS))
           setState((old) => ({ ...old, match }))
         }
       } catch {
         if (!abort.signal.aborted) retry()
         return
+      } finally {
+        connecting = false
       }
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
       const query = new URLSearchParams({ matchId, since: String(lastSeq) })
@@ -57,23 +84,55 @@ export function useMatchSocket(matchId: string): LiveMatch {
       ws = socket
       watchForSilence()
       socket.onopen = () => {
+        connectedAt = Date.now()
         setState((old) => ({ ...old, status: 'live' }))
-        // Only balls are replayed, so load the leaderboard again after each connection.
-        // If this fails, the next one arrives by itself at the end of the over.
-        getLeaderboard(matchId, abort.signal).then(showLeaderboard, () => {})
+        // Only balls are replayed, so load the rest again after each connection.
+        void loadBoardAndChat()
       }
       socket.onmessage = (message: MessageEvent<string>) => {
         const event = JSON.parse(message.data) as MatchEvent
         if (event.type === 'ball') onBall(event)
         else if (event.type === 'leaderboard') showLeaderboard(event.leaderboard)
+        else if (event.type === 'chat') {
+          setState((old) => {
+            // The history we just loaded may already have this message.
+            if (old.chat?.some((message) => message.id === event.id)) return old
+            return { ...old, chat: [...(old.chat ?? []), event].slice(-CHAT_SIZE) }
+          })
+        } else if (event.type === 'chat-deleted') {
+          setState((old) => ({ ...old, chat: old.chat?.filter((message) => message.id !== event.id) ?? null }))
+        }
       }
       socket.onclose = () => {
         if (ws === socket) retry()
       }
     }
 
+    async function loadBoardAndChat() {
+      clearTimeout(loadTimer)
+      try {
+        const [leaderboard, history] = await Promise.all([
+          getLeaderboard(matchId, abort.signal),
+          getChat(matchId, abort.signal),
+        ])
+        showLeaderboard(leaderboard)
+        showChatHistory(history)
+        setState((old) => ({ ...old, loadFailed: false }))
+      } catch {
+        if (abort.signal.aborted) return
+        setState((old) => ({ ...old, loadFailed: true }))
+        loadTimer = setTimeout(loadBoardAndChat, LOAD_RETRY_MS)
+      }
+    }
+
     function showLeaderboard(leaderboard: LeaderboardRow[]) {
       setState((old) => ({ ...old, leaderboard }))
+    }
+
+    function showChatHistory(history: ChatMessage[]) {
+      // Messages can arrive over the WebSocket while the history loads. Keep the ones it doesn't have.
+      const newest = history.at(-1)?.id ?? 0
+      setState((old) => ({ ...old, chat: [...history, ...(old.chat ?? []).filter((message) => message.id > newest)] }))
     }
 
     function onBall(ball: BallMessage) {
@@ -89,7 +148,13 @@ export function useMatchSocket(matchId: string): LiveMatch {
       drawTimer = undefined
       const added = fresh
       fresh = []
-      setState((old) => ({ ...old, balls: [...old.balls, ...added].slice(-FEED_SIZE) }))
+      // What comes in the first second after connecting may be a replay.
+      const isLive = Date.now() - connectedAt > 1000 && added.length <= LIVE_BATCH
+      setState((old) => ({
+        ...old,
+        balls: currentMatchBalls([...old.balls, ...added]),
+        liveBall: isLive ? (added.at(-1) ?? null) : null,
+      }))
     }
 
     /** Waits longer after each failure. The random part stops every fan reconnecting at the same moment. */
@@ -132,7 +197,7 @@ export function useMatchSocket(matchId: string): LiveMatch {
       abort.abort()
       window.removeEventListener('offline', dropSocket)
       window.removeEventListener('online', onOnline)
-      for (const timer of [retryTimer, silenceTimer, drawTimer]) clearTimeout(timer)
+      for (const timer of [retryTimer, silenceTimer, drawTimer, loadTimer]) clearTimeout(timer)
       const old = ws
       ws = null
       if (old) {
@@ -144,4 +209,12 @@ export function useMatchSocket(matchId: string): LiveMatch {
   }, [matchId])
 
   return state
+}
+
+/** Drops balls of earlier matches, apart from the last few. */
+function currentMatchBalls(balls: BallMessage[]) {
+  const last = balls.at(-1)
+  if (!last) return balls
+  const start = balls.findIndex((ball) => ball.innings >= firstInningsOfMatch(last.innings))
+  return balls.slice(Math.max(0, start - OLDER_BALLS))
 }

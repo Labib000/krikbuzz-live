@@ -11,10 +11,11 @@ import { bucketFor, pointsFor } from '../src/predictions/scoring.js';
 import { bowlNext, ensureMatch } from '../src/sim/bowlNext.js';
 import { newInnings } from '../src/sim/engine.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-db.js';
+import { noAi } from './fake-llm.js';
 
 const { pool, db } = createDb(TEST_DATABASE_URL);
 const redis = createRedis(TEST_REDIS_URL);
-const app = createApp({ db, redis, jwtSecret: 'x'.repeat(32) });
+const app = createApp({ db, redis, llm: noAi, jwtSecret: 'x'.repeat(32) });
 
 // The outcome weights add up to 101; these land inside each outcome's range (see engine.test.ts).
 const at = (position: number) => () => position / 101;

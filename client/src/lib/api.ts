@@ -3,6 +3,7 @@ import type {
   AuthResponse,
   BallMessage,
   Bucket,
+  ChatMessage,
   LeaderboardRow,
   MatchDetail,
   Prediction,
@@ -66,6 +67,14 @@ export const getMyPredictions = async (id: string, signal?: AbortSignal) =>
   (await request<{ predictions: Prediction[] }>(`/matches/${id}/predictions/me`, { signal })).predictions
 export const predict = async (id: string, body: { innings: number; over: number; bucket: Bucket }) =>
   (await request<{ prediction: Prediction }>(`/matches/${id}/predictions`, { method: 'POST', body })).prediction
+
+export const getChat = async (id: string, signal?: AbortSignal) =>
+  (await request<{ messages: ChatMessage[] }>(`/matches/${id}/chat`, { signal })).messages
+export const sendChat = (id: string, text: string) =>
+  request<{ message: ChatMessage }>(`/matches/${id}/chat`, { method: 'POST', body: { text } })
+/** Admin only. */
+export const deleteChat = (id: string, messageId: number) =>
+  request<{ deleted: number }>(`/matches/${id}/chat/${messageId}`, { method: 'DELETE' })
 
 /** Admin only: bowls extra balls right now. */
 export const simulate = (id: string, balls: number) =>

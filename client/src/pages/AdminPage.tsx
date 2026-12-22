@@ -1,94 +1,139 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, type ReactNode, useState } from 'react'
+import { Link } from 'react-router'
 import { useAuth } from '@/auth/context'
 import { BallFeed } from '@/components/BallFeed'
+import { Panel } from '@/components/Panel'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Label } from '@/components/ui/label'
-import { useMatchSocket } from '@/hooks/use-match-socket'
+import { type ConnectionStatus, useMatchSocket } from '@/hooks/use-match-socket'
 import { simulate } from '@/lib/api'
 import { inningsLabel } from '@/lib/cricket'
 
 const MATCH_ID = 'demo'
 
+const CONNECTION_TEXT: Record<ConnectionStatus, string> = {
+  connecting: 'Connecting…',
+  live: 'Live',
+  reconnecting: 'Reconnecting…',
+}
+
 /** This check only decides what to show. The server checks the role again on every admin request. */
 export function AdminPage() {
   const { user, loading } = useAuth()
-  if (loading) return <main role="status">Checking your account…</main>
-  if (user?.role !== 'admin') {
-    return (
-      <main>
-        <h1 className="text-xl font-bold">Admins only</h1>
-        <p className="mt-2 text-muted-foreground">Log in with the admin account to control the match.</p>
-      </main>
-    )
-  }
-  return <MatchControl />
+  return (
+    <main id="main" className="mx-auto grid max-w-5xl gap-4 p-4">
+      <title>Match control | Krikbuzz Live</title>
+      {loading && (
+        <>
+          <h1 className="font-display text-3xl font-bold">Match control</h1>
+          <p role="status" className="text-muted-foreground">
+            Checking your account…
+          </p>
+        </>
+      )}
+      {!loading && user?.role === 'admin' && <MatchControl />}
+      {!loading && user?.role !== 'admin' && <AdminsOnly isLoggedIn={user !== null} />}
+    </main>
+  )
+}
+
+function AdminsOnly({ isLoggedIn }: { isLoggedIn: boolean }) {
+  return (
+    <section className="mx-auto mt-[10vh] w-full max-w-md rounded-lg border bg-card p-6">
+      <h1 className="font-display text-3xl font-bold">Admins only</h1>
+      <p className="mt-2 text-muted-foreground">
+        {isLoggedIn
+          ? 'Your account can’t control the match, but you can watch it live.'
+          : 'Log in with the admin account to control the match.'}
+      </p>
+      <div className="mt-6 flex flex-wrap gap-2">
+        {!isLoggedIn && (
+          <Button asChild>
+            <Link to="/login">Log in</Link>
+          </Button>
+        )}
+        <Button asChild variant={isLoggedIn ? 'default' : 'outline'}>
+          <Link to="/">Go to the live match</Link>
+        </Button>
+      </div>
+    </section>
+  )
 }
 
 function MatchControl() {
-  const { balls, status } = useMatchSocket(MATCH_ID)
+  const { match, balls, status } = useMatchSocket(MATCH_ID)
   const [message, setMessage] = useState('')
+  const [failed, setFailed] = useState(false)
   const [sending, setSending] = useState(false)
   const last = balls.at(-1)
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (sending) return
     const count = Number(new FormData(event.currentTarget).get('balls'))
     setSending(true)
     setMessage('')
+    setFailed(false)
     try {
       const { balls: bowled } = await simulate(MATCH_ID, count)
       setMessage(`Bowled ${bowled.length} extra ${bowled.length === 1 ? 'ball' : 'balls'}, up to number ${bowled.at(-1)?.seq}.`)
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Something went wrong')
+      setFailed(true)
     }
     setSending(false)
   }
 
   return (
-    <main className="grid gap-4">
-      <h1 className="text-xl font-bold">Match control</h1>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Demo match</h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <dl className="grid grid-cols-2 gap-3 text-sm tabular-nums sm:grid-cols-4">
-            <Stat label="Connection" value={status === 'live' ? 'Live' : 'Connecting…'} />
-            <Stat label="Now playing" value={last ? inningsLabel(last.innings) : '–'} />
-            <Stat label="Score" value={last ? `${last.score.runs}/${last.score.wickets} (${last.score.overs})` : '–'} />
-            <Stat label="Last ball number" value={last ? String(last.seq) : '–'} />
+    <>
+      <h1 className="font-display text-3xl font-bold">Match control</h1>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title="Demo match" className="@container" bodyClassName="grid gap-6">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
+            <Stat label="Connection">
+              <span role="status">{CONNECTION_TEXT[status]}</span>
+            </Stat>
+            <Stat label="Now playing">{last ? inningsLabel(last.innings) : '–'}</Stat>
+            <Stat label="Score">
+              {last ? `${last.score.runs}/${last.score.wickets} (${last.score.overs})` : '–'}
+            </Stat>
+            <Stat label="Last ball number">{last ? last.seq : '–'}</Stat>
           </dl>
-          <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-3">
-            <div className="grid gap-2">
-              <Label htmlFor="balls">Extra balls</Label>
-              <select id="balls" name="balls" className="h-11 rounded-md border bg-card px-3 text-base">
+
+          <form onSubmit={onSubmit} className="grid gap-4 border-t pt-5">
+            <fieldset>
+              <legend className="text-sm font-medium">Extra balls</legend>
+              {/* Two rows of three in a narrow panel, so each choice stays big enough for a thumb. */}
+              <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 @xs:grid-cols-6">
                 {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <option key={n}>{n}</option>
+                  <label key={n} className="relative cursor-pointer">
+                    <input type="radio" name="balls" value={n} defaultChecked={n === 1} className="peer sr-only" />
+                    <span className="grid h-11 place-items-center rounded-md font-display text-lg font-semibold tabular-nums outline-offset-2 outline-ring peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-2 hover:bg-card peer-checked:hover:bg-primary">
+                      {n}
+                    </span>
+                  </label>
                 ))}
-              </select>
-            </div>
-            <Button type="submit" disabled={sending} className="h-11">
+              </div>
+            </fieldset>
+            {/* Not `disabled`: that would throw the keyboard focus off the button while we wait. */}
+            <Button type="submit" size="lg" aria-disabled={sending} className="aria-disabled:opacity-60">
               {sending ? 'Bowling…' : 'Bowl now'}
             </Button>
+            <p role="status" className={failed ? 'min-h-5 text-sm text-destructive-foreground' : 'min-h-5 text-sm text-muted-foreground'}>
+              {message}
+            </p>
           </form>
-          <p role="status" className="min-h-5 text-sm text-muted-foreground">
-            {message}
-          </p>
-        </CardContent>
-      </Card>
-      <BallFeed balls={balls.slice(-10)} />
-    </main>
+        </Panel>
+        <BallFeed match={match} balls={balls} />
+      </div>
+    </>
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium">{value}</dd>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="font-display text-xl font-semibold tabular-nums">{children}</dd>
     </div>
   )
 }
