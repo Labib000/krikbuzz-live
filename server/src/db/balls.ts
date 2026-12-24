@@ -1,5 +1,5 @@
 import type { BallMessage } from '@krikbuzz/shared';
-import { and, asc, eq, gt, gte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte } from 'drizzle-orm';
 import { toBallMessage } from '../sim/bowlNext.js';
 import type { Db } from './client.js';
 import { balls } from './schema.js';
@@ -30,4 +30,15 @@ export async function ballsFromInnings(db: Db, matchId: string, innings: number)
     .where(and(eq(balls.matchId, matchId), gte(balls.innings, innings)))
     .orderBy(asc(balls.seq));
   return rows.map(toBallMessage);
+}
+
+/** The last ball of an innings that has at least one. It carries the final score. */
+export async function lastBallOf(db: Db, matchId: string, innings: number): Promise<BallMessage> {
+  const [row] = await db
+    .select()
+    .from(balls)
+    .where(and(eq(balls.matchId, matchId), eq(balls.innings, innings)))
+    .orderBy(desc(balls.seq))
+    .limit(1);
+  return toBallMessage(row!);
 }

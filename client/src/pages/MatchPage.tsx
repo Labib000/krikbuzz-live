@@ -15,6 +15,7 @@ import { SummaryCard } from '@/components/SummaryCard'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Welcome } from '@/components/Welcome'
+import { useAsk } from '@/hooks/use-ask'
 import { useMatchSocket } from '@/hooks/use-match-socket'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
@@ -27,13 +28,16 @@ export function MatchPage() {
   // Kept here, so they survive a phone being turned sideways, which switches to another layout.
   const [section, setSection] = useState('live')
   const [chatText, setChatText] = useState('')
+  const asking = useAsk('demo')
   const showWelcome = !user && !loading
   const hasUnread = useUnread(chat, user?.id, isDesktop || section === 'chat')
+
+  const hasNewSummary = useNewSummary(summary && summary.innings, isDesktop || section === 'scorecard')
 
   if (!match) return <Loading reconnecting={status === 'reconnecting'} />
 
   const feed = <BallFeed match={match} balls={balls} />
-  const ask = <AskPanel matchId={match.id} />
+  const ask = <AskPanel ask={asking} lastBall={balls.at(-1)} />
   const predict = (
     <div className="flex flex-col gap-4">
       <PredictPanel matchId={match.id} balls={balls} leaderboard={leaderboard} />
@@ -105,9 +109,9 @@ export function MatchPage() {
             onChange={setSection}
             sections={[
               { id: 'predict', label: 'Predict', icon: <Target />, content: predict },
-              { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel, hasNews: hasUnread },
+              { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel, news: hasUnread && 'new messages' },
               { id: 'ask', label: 'Ask', icon: <CircleQuestionMark />, content: ask },
-              { id: 'scorecard', label: 'Scorecard', icon: <ClipboardList />, content: scorecard },
+              { id: 'scorecard', label: 'Scorecard', icon: <ClipboardList />, content: scorecard, news: hasNewSummary && 'new summary' },
             ]}
           />
         </div>
@@ -120,14 +124,22 @@ export function MatchPage() {
           sections={[
             { id: 'live', label: 'Live', icon: <CircleDot />, content: feed },
             { id: 'predict', label: 'Predict', icon: <Target />, content: predict },
-            { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel, hasNews: hasUnread },
+            { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel, news: hasUnread && 'new messages' },
             { id: 'ask', label: 'Ask', icon: <CircleQuestionMark />, content: ask },
-            { id: 'scorecard', label: 'Scorecard', icon: <ClipboardList />, content: scorecard },
+            { id: 'scorecard', label: 'Scorecard', icon: <ClipboardList />, content: scorecard, news: hasNewSummary && 'new summary' },
           ]}
         />
       )}
     </main>
   )
+}
+
+/** Has a new innings summary arrived since this fan last looked? `innings` is undefined while loading and null if there is none yet. */
+function useNewSummary(innings: number | null | undefined, isOpen: boolean) {
+  const [seen, setSeen] = useState<number | null>(null)
+  const newest = innings ?? 0
+  if (innings !== undefined && (isOpen || seen === null) && seen !== newest) setSeen(newest)
+  return !isOpen && seen !== null && newest > seen
 }
 
 /** Has someone else written in the chat since this fan last looked at it? */
@@ -145,8 +157,8 @@ interface Section {
   label: string
   icon: ReactNode
   content: ReactNode
-  /** Shows a dot on the button. */
-  hasNews?: boolean
+  /** What is new inside. Shows a dot on the button. */
+  news?: string | false
 }
 
 interface SectionTabsProps {
@@ -176,7 +188,7 @@ function SectionTabs({ sections, active, onChange, atBottom = false }: SectionTa
           atBottom && 'fixed inset-x-0 bottom-0 z-40 rounded-none border-x-0 border-b-0 pb-[max(0.25rem,env(safe-area-inset-bottom))]',
         )}
       >
-        {sections.map(({ id, label, icon, hasNews }) => (
+        {sections.map(({ id, label, icon, news }) => (
           <TabsTrigger
             key={id}
             value={id}
@@ -187,10 +199,10 @@ function SectionTabs({ sections, active, onChange, atBottom = false }: SectionTa
           >
             <span className="relative">
               {icon}
-              {hasNews && <span className="absolute -top-1 -right-1.5 size-2.5 rounded-full border-2 border-card bg-wicket" />}
+              {news && <span className="absolute -top-1 -right-1.5 size-2.5 rounded-full border-2 border-card bg-wicket" />}
             </span>
             {label}
-            {hasNews && <span className="sr-only"> (new messages)</span>}
+            {news && <span className="sr-only"> ({news})</span>}
           </TabsTrigger>
         ))}
       </TabsList>

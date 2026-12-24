@@ -202,13 +202,22 @@ export interface AskResponse {
   sources: string[];
 }
 
+/** `player` and `team` are null when it isn't about one player, for example about an over. */
+export interface Highlight {
+  text: string;
+  player: string | null;
+  team: string | null;
+}
+
 /** Written once, after an innings has ended. */
 export interface InningsSummary {
   innings: number;
   battingTeam: string;
+  /** The final score of the innings. */
+  score: Score;
   summary: string;
   /** Always 3. */
-  highlights: string[];
+  highlights: Highlight[];
   source: 'ai' | 'template';
 }
 

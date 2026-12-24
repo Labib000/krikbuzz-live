@@ -59,19 +59,19 @@
   --color-four-foreground: var(--primary-foreground);
 }
 
-/* Light: a day match. */
+/* Light: a day match, in the cream of cricket whites. The greys are warm too, or they would look blue next to it. */
 :root {
   --header-height: 4rem;
   color-scheme: light;
-  --background: #f1f4f8;
-  --foreground: #101522;
-  --card: #ffffff;
+  --background: #f5f0e6;
+  --foreground: #1a1813;
+  --card: #fffcf6;
   --primary: #02551b; /* The green of our logo. */
   --primary-foreground: #ffffff;
-  --muted: #e8ecf3;
-  --muted-foreground: #525d74;
-  --border: #d8dee8;
-  --input: #8590a6;
+  --muted: #ede7da;
+  --muted-foreground: #5b5649;
+  --border: #dfd7c6;
+  --input: #8a816c;
   --wicket: #c8232a;
   --wicket-text: #b41b22;
   --six: #f3a826;

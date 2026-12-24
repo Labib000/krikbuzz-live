@@ -7,7 +7,7 @@ import { usageKey } from '../src/ai/budget.js';
 import type { Fact } from '../src/ai/facts.js';
 import { summaryFacts } from '../src/ai/facts.js';
 import { type Llm, MODELS } from '../src/ai/llm.js';
-import { combine, Summariser } from '../src/ai/summary.js';
+import { combine, Summariser, toHighlight } from '../src/ai/summary.js';
 import { createApp } from '../src/app.js';
 import { createDb } from '../src/db/client.js';
 import { createRedis } from '../src/lib/redis.js';
@@ -63,6 +63,20 @@ describe('facts and fallback', () => {
     const [noWicket] = playMatch((seq) => (seq <= 120 ? () => 0.5 : ballRng('x', seq)));
     expect(noWicket.at(-1)!.score.wickets).toBe(0);
     expect(new Set(combine(null, noWicket, []).highlights).size).toBe(3);
+  });
+});
+
+describe('the face next to a highlight', () => {
+  it.each([
+    ['Rohit Sharma made 85 runs.', 'Rohit Sharma', 'Mumbai Indians'],
+    ['Narine took 3 wickets, among them Sharma.', 'Sunil Narine', 'Kolkata Knight Riders'],
+    ['Quinton de Kock hit 3 sixes.', 'Quinton de Kock', 'Mumbai Indians'],
+    ['Arshdeep Singh gave away 9 runs.', 'Arshdeep Singh', 'Mumbai Indians'],
+    ['Rinku Singh hit 2 fours.', 'Rinku Singh', 'Kolkata Knight Riders'],
+    ['Over 4, bowled by Sunil Narine, went for 16 runs.', null, null],
+    ['Mumbai Indians hit 12 fours.', null, null],
+  ])('%s', (text, player, team) => {
+    expect(toHighlight(text, 1)).toEqual({ text, player, team });
   });
 });
 
@@ -150,14 +164,14 @@ describe('the summariser', () => {
     expect(asked).toHaveLength(calls);
 
     const summaries = await get();
-    expect(summaries).toEqual([{ innings: 1, battingTeam: 'Mumbai Indians', summary: expect.stringContaining('0/10'), highlights: expect.any(Array), source: 'ai' }]);
+    expect(summaries).toEqual([{ innings: 1, battingTeam: 'Mumbai Indians', score: expect.objectContaining({ runs: 0, wickets: 10 }), summary: expect.stringContaining('0/10'), highlights: expect.any(Array), source: 'ai' }]);
     await expect.poll(() => events).toEqual([{ type: 'summary', matchId, ...summaries[0] }]);
   });
 
   it('writes it without AI when AI is down, the budget is used, or nobody is watching', async () => {
     const { llm, asked } = goodAi();
     await new Summariser(db, redis, noAi, matchId).run(1);
-    expect((await get())[0]).toMatchObject({ source: 'template', highlights: [expect.any(String), expect.any(String), expect.any(String)] });
+    expect((await get())[0]).toMatchObject({ source: 'template', highlights: [expect.any(Object), expect.any(Object), expect.any(Object)] });
 
     await pool.query('TRUNCATE innings_summaries');
     await new Summariser(db, redis, llm, matchId, 0).run(1);

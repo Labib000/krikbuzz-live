@@ -1,14 +1,14 @@
-import { type BallMessage, buildInningsCard, firstInningsOfMatch, type InningsSummary } from '@krikbuzz/shared';
+import { type BallMessage, buildInningsCard, firstInningsOfMatch, type Highlight, type InningsSummary, type Score } from '@krikbuzz/shared';
 import { and, desc, eq } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import { isAbusive } from '../chat/wordList.js';
-import { ballsFromInnings } from '../db/balls.js';
+import { ballsFromInnings, lastBallOf } from '../db/balls.js';
 import type { Db } from '../db/client.js';
 import { inningsSummaries } from '../db/schema.js';
 import { logger } from '../lib/logger.js';
 import { publishEvent } from '../sim/publish.js';
-import { teamsFor } from '../sim/teams.js';
+import { shortName, teamsFor } from '../sim/teams.js';
 import { fansOnline } from '../ws/fans.js';
 import { generateWithinBudget } from './budget.js';
 import { isGrounded } from './check.js';
@@ -34,7 +34,8 @@ Rules:
 const textSchema = z.object({ text: z.string(), factIds: z.array(z.string()) });
 const replySchema = z.object({ summary: textSchema, highlights: z.array(textSchema) });
 type Written = z.infer<typeof textSchema>;
-type Texts = Pick<InningsSummary, 'summary' | 'highlights' | 'source'>;
+/** What we store. The score and players are added when it is sent, because the balls and names already hold them. */
+type Texts = Pick<InningsSummary, 'summary' | 'source'> & { highlights: string[] };
 
 /** Everything the text says must be in the facts it names. */
 function isTrue({ text, factIds }: Written, facts: Fact[], maxLength: number) {
@@ -104,6 +105,33 @@ export async function writeSummary(llm: Llm, redis: Redis, balls: BallMessage[],
   return combine(reply, balls, before);
 }
 
+/** Finds the player a highlight is about, so the page can show a face: the first one it names. */
+export function toHighlight(text: string, innings: number): Highlight {
+  const { batting, bowling } = teamsFor(innings);
+  let first: Highlight & { at: number } = { text, player: null, team: null, at: Infinity };
+  // "Over 4, bowled by ..." is about the over.
+  if (!text.startsWith('Over ')) {
+    for (const team of [batting, bowling]) {
+      for (const player of team.players) {
+        const at = text.search(new RegExp(`\\b${shortName(player)}\\b`));
+        if (at >= 0 && at < first.at) first = { text, player, team: team.name, at };
+      }
+    }
+  }
+  return { text, player: first.player, team: first.team };
+}
+
+function toSummary(innings: number, score: Score, { summary, highlights, source }: Texts): InningsSummary {
+  return {
+    innings,
+    battingTeam: teamsFor(innings).batting.name,
+    score,
+    summary,
+    highlights: highlights.map((text) => toHighlight(text, innings)),
+    source,
+  };
+}
+
 export async function latestSummaries(db: Db, matchId: string): Promise<InningsSummary[]> {
   const rows = await db
     .select()
@@ -111,13 +139,7 @@ export async function latestSummaries(db: Db, matchId: string): Promise<InningsS
     .where(eq(inningsSummaries.matchId, matchId))
     .orderBy(desc(inningsSummaries.innings))
     .limit(2);
-  return rows.map(({ innings, summary, highlights, source }) => ({
-    innings,
-    battingTeam: teamsFor(innings).batting.name,
-    summary,
-    highlights,
-    source,
-  }));
+  return Promise.all(rows.map(async (row) => toSummary(row.innings, (await lastBallOf(db, matchId, row.innings)).score, row)));
 }
 
 /** Writes a summary after every innings, in the background. */
@@ -171,6 +193,6 @@ export class Summariser {
     // The primary key decides: if another server was faster, nothing is saved or sent here.
     const saved = await this.db.insert(inningsSummaries).values({ matchId: this.matchId, innings, ...texts }).onConflictDoNothing().returning();
     if (saved.length === 0) return;
-    await publishEvent(this.redis, { type: 'summary', matchId: this.matchId, innings, battingTeam: teamsFor(innings).batting.name, ...texts });
+    await publishEvent(this.redis, { type: 'summary', matchId: this.matchId, ...toSummary(innings, balls.at(-1)!.score, texts) });
   }
 }

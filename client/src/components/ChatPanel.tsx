@@ -16,12 +16,13 @@ import { cn } from '@/lib/utils'
 const NEAR_LIMIT = 50
 const ERROR_MS = 8000
 /**
- * The screen minus everything else on it, so a phone shows the whole panel: the header and the score bar,
- * the title and the message bar, and the tabs at the bottom (22.75rem together, plus the strip iPhones keep free).
+ * On phones: the screen minus everything else on it, so the panel reaches down to the tabs. The 22.75rem are the header,
+ * the score bar, the title, the message bar and the tabs. Wider screens get a limit.
  */
-const LIST_HEIGHT = 'h-[clamp(10rem,calc(100dvh-22.75rem-env(safe-area-inset-bottom)),30rem)]'
+const LIST_HEIGHT = 'h-[max(10rem,calc(100dvh-22.75rem-env(safe-area-inset-bottom)))] md:max-h-[30rem]'
 /** The tray is 11.5rem high. The list gives up that much, so the message bar stays where it is. */
-const LIST_HEIGHT_WITH_TRAY = 'h-[max(2.5rem,calc(clamp(10rem,calc(100dvh-22.75rem-env(safe-area-inset-bottom)),30rem)-11.5rem))]'
+const LIST_HEIGHT_WITH_TRAY =
+  'h-[max(2.5rem,calc(max(10rem,calc(100dvh-22.75rem-env(safe-area-inset-bottom)))-11.5rem))] md:max-h-[18.5rem]'
 
 interface Props {
   match: MatchSummary

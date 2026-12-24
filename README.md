@@ -146,7 +146,7 @@ Errors are always `{ "error": "message" }`.
 | `POST /api/matches/:id/chat` `{ text }` (token) | 201 `{ message }`. 1 to 300 characters, otherwise 400. Abusive 422, more than 5 in 10 s 429 with `Retry-After` |
 | `POST /api/matches/:id/ask` `{ question }` | `{ answer, sources, asOf }`. `sources` are the facts behind the answer, empty for a refusal, which is also a 200. `asOf` is the moment it belongs to, such as `82/3 after 9.4 overs`. 1 to 200 characters, otherwise 400. More than 20 a minute from one address 429 |
 | `GET /api/matches/:id/chat` | `{ messages }`: the latest 50, oldest first |
-| `GET /api/matches/:id/summaries` | `{ summaries: [{ innings, battingTeam, summary, highlights, source }] }`: the two innings that ended last, newest first. `highlights` always has 3 entries, `source` is `ai` or `template` |
+| `GET /api/matches/:id/summaries` | `{ summaries: [{ innings, battingTeam, score, summary, highlights, source }] }`: the two innings that ended last, newest first. `highlights` always has 3 entries `{ text, player, team }`, where `player` and `team` are `null` if it isn't about one player. `source` is `ai` or `template` |
 | `DELETE /api/matches/:id/chat/:messageId` (admin) | Removes a message for everyone |
 
 Send the token as `Authorization: Bearer <token>`. It lasts 7 days. `user` is `{ id, email, name, role, avatar }`, and `role` is `fan` or `admin`.
