@@ -169,7 +169,7 @@ export interface LeaderboardMessage {
 }
 
 /** Everything the server can send over the WebSocket. */
-export type MatchEvent = BallMessage | LeaderboardMessage | ChatMessage | ChatDeletedMessage;
+export type MatchEvent = BallMessage | LeaderboardMessage | ChatMessage | ChatDeletedMessage | SummaryMessage;
 
 export interface ChatMessage {
   type: 'chat';
@@ -200,4 +200,19 @@ export interface AskResponse {
   asOf: string;
   /** The facts behind the answer, worked out from the stored balls. Empty when the question can't be answered. */
   sources: string[];
+}
+
+/** Written once, after an innings has ended. */
+export interface InningsSummary {
+  innings: number;
+  battingTeam: string;
+  summary: string;
+  /** Always 3. */
+  highlights: string[];
+  source: 'ai' | 'template';
+}
+
+export interface SummaryMessage extends InningsSummary {
+  type: 'summary';
+  matchId: string;
 }

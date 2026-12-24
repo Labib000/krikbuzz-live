@@ -6,6 +6,7 @@ import type {
   BallMessage,
   Bucket,
   ChatMessage,
+  InningsSummary,
   LeaderboardRow,
   MatchDetail,
   Prediction,
@@ -82,6 +83,10 @@ export const sendChat = (id: string, text: string) =>
 /** Admin only. */
 export const deleteChat = (id: string, messageId: number) =>
   request<{ deleted: number }>(`/matches/${id}/chat/${messageId}`, { method: 'DELETE' })
+
+/** The two innings that ended last, newest first. */
+export const getSummaries = async (id: string, signal?: AbortSignal) =>
+  (await request<{ summaries: InningsSummary[] }>(`/matches/${id}/summaries`, { signal })).summaries
 
 /** Needs no login. The answer comes only from the stored balls. */
 export const askMatch = (id: string, question: string, signal?: AbortSignal) =>

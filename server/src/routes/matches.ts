@@ -13,6 +13,7 @@ import { Router } from 'express';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import type { Commentator } from '../ai/commentator.js';
+import { latestSummaries } from '../ai/summary.js';
 import { ballsAfter, ballsFromInnings } from '../db/balls.js';
 import type { Db } from '../db/client.js';
 import { getMatch } from '../db/matches.js';
@@ -103,6 +104,12 @@ export function createMatchesRouter(db: Db, redis: Redis, jwtSecret: string, com
   router.get('/:id/leaderboard', async (req, res) => {
     const match = await findMatch(req.params.id);
     res.json({ leaderboard: await getLeaderboard(db, match.id) });
+  });
+
+  /** The two innings that ended last, newest first. */
+  router.get('/:id/summaries', async (req, res) => {
+    const match = await findMatch(req.params.id);
+    res.json({ summaries: await latestSummaries(db, match.id) });
   });
 
   router.post('/:id/predictions', requireAuth(db, jwtSecret), async (req, res) => {

@@ -1,12 +1,14 @@
-// Tries the real AI by hand, to judge the prompts. Uses 8 to 13 calls of the daily free limit; tests never do this.
+// Tries the real AI by hand, to judge the prompts. Uses 3 to 13 calls of the daily free limit; tests never do this.
 //   npm run try-ai -w server                 questions for Ask the match
 //   npm run try-ai -w server -- commentary   lines for 5 made-up overs, and whether they pass the check
+//   npm run try-ai -w server -- summary      summaries of the last 3 finished innings of your local match
 import { askMatch } from '../src/ai/ask.js';
 import { writeLines } from '../src/ai/commentator.js';
 import { ballFacts } from '../src/ai/commentaryCheck.js';
 import { buildFacts } from '../src/ai/facts.js';
 import { HttpLlm } from '../src/ai/llm.js';
 import { ballsFromInnings } from '../src/db/balls.js';
+import { writeSummary } from '../src/ai/summary.js';
 import { createDb } from '../src/db/client.js';
 import { getMatch } from '../src/db/matches.js';
 import { createRedis } from '../src/lib/redis.js';
@@ -29,6 +31,7 @@ const redis = createRedis(process.env.REDIS_URL!);
 const llm = new HttpLlm({ gemini: process.env.GEMINI_API_KEY, groq: process.env.GROQ_API_KEY });
 
 if (process.argv[2] === 'commentary') await tryCommentary();
+else if (process.argv[2] === 'summary') await trySummary();
 else await tryAsk();
 redis.disconnect();
 await pool.end();
@@ -64,4 +67,17 @@ async function tryCommentary() {
     }
   }
   console.log(`\n${good} of ${total} lines passed`);
+}
+
+async function trySummary() {
+  const { state } = await getMatch(db, 'demo');
+  const all = await ballsFromInnings(db, 'demo', state!.innings - 4);
+  for (let innings = state!.innings - 3; innings < state!.innings; innings++) {
+    const balls = all.filter((ball) => ball.innings === innings);
+    // A 2nd innings also gets the 1st one, for the result.
+    const before = innings % 2 === 0 ? all.filter((ball) => ball.innings === innings - 1) : [];
+    const start = Date.now();
+    const { summary, highlights, source } = await writeSummary(llm, redis, balls, before);
+    console.log(`\nInnings ${innings} (${source}, ${Date.now() - start} ms)\n${summary}\n${highlights.map((text) => `  - ${text}`).join('\n')}`);
+  }
 }

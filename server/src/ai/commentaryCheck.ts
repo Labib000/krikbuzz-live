@@ -25,8 +25,8 @@ export function ballFacts(d: Delivery): string {
   return parts.join(' ');
 }
 
-/** What we don't know about a ball, so any line that mentions it is made up. */
-const INVENTED =
+/** What our data never says, so any text that mentions it is made up. */
+export const INVENTED =
   /\b(covers?|mid-?wicket|mid-?o(n|ff)|point|slips?|gully|long-?o(n|ff)|third man|leg side|off side|on side|deep|pull(s|ed)?|driv(e|es|en)|drove|cuts?|sweeps?|swept|hook(s|ed)?|flick(s|ed)?|edge[sd]?|nick(s|ed)?|yorker|bouncer|googly|full toss|length|swing(s|ing)?|spin(s|ning)?|crowd|the stands|roars?|stadium|pitch|weather|fielders?|keeper|stumps|career|ipl|world)\b/i;
 
 /** May this line go out with this ball? Everything it says must have happened on exactly this ball. */

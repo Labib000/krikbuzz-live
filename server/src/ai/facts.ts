@@ -20,9 +20,31 @@ export function buildFacts(state: MatchState, balls: BallMessage[]): Fact[] {
   return [
     ...nowFacts(state, inningsBalls(state.innings)),
     ...current.flatMap(inningsFacts),
-    ...bestFacts(current),
+    ...bestFacts(current, 'this match'),
     ...previousMatchFacts(inningsBalls(first - 2), inningsBalls(first - 1)),
   ];
+}
+
+/** What a summary of one finished innings may talk about. `before` is the 1st innings, if this was the 2nd. */
+export function summaryFacts(balls: BallMessage[], before: BallMessage[]): Fact[] {
+  const { innings } = balls[0]!;
+  const facts = inningsFacts(balls).filter((fact) => !fact.id.startsWith('over-') && !fact.id.startsWith('yet-to-bat-'));
+  const big = biggestOver(balls);
+  facts.push(...bestFacts([balls], 'this innings'));
+  facts.push({ id: 'biggest-over', text: `Most expensive over of this innings: over ${big.over}, bowled by ${big.bowler}, went for ${count(big.runs, 'run')}.` });
+  if (innings % 2 === 0 && before.length > 0) facts.push({ id: 'result', text: `Result of the match: ${matchResult(before.at(-1)!, balls.at(-1)!)}.` });
+  return facts;
+}
+
+/** The over with the most runs; the earlier one if two are equal. */
+export function biggestOver(balls: BallMessage[]) {
+  const overs = new Map<number, { over: number; bowler: string; runs: number }>();
+  for (const { over, bowler, runs } of balls) {
+    const row = overs.get(over) ?? { over, bowler, runs: 0 };
+    row.runs += runs;
+    overs.set(over, row);
+  }
+  return [...overs.values()].reduce((best, row) => (row.runs > best.runs ? row : best));
 }
 
 /** The score and what is happening at this moment. */
@@ -131,7 +153,7 @@ function inningsFacts(balls: BallMessage[]): Fact[] {
 }
 
 /** The best performances of the match so far. Ties name everyone. */
-function bestFacts(innings: BallMessage[][]): Fact[] {
+function bestFacts(innings: BallMessage[][], label: 'this match' | 'this innings'): Fact[] {
   const cards = innings.map((balls) => buildInningsCard(balls, teamsFor(balls[0]!.innings).batting.name)!);
   const batters = cards.flatMap((card) => card.batting);
   const bowlers = cards.flatMap((card) => card.bowling);
@@ -143,16 +165,16 @@ function bestFacts(innings: BallMessage[][]): Fact[] {
   facts.push({
     id: 'top-scorer',
     text: mostRuns === 0
-      ? 'Nobody has scored a run in this match yet.'
-      : `Top scorer of this match: ${top.map((row) => `${row.player} with ${count(row.runs, 'run')} from ${count(row.balls, 'ball')}`).join(', and ')}.`,
+      ? `Nobody has scored a run in ${label} yet.`
+      : `Top scorer of ${label}: ${top.map((row) => `${row.player} with ${count(row.runs, 'run')} from ${count(row.balls, 'ball')}`).join(', and ')}.`,
   });
 
   const mostSixes = Math.max(...batters.map((row) => row.sixes));
   facts.push({
     id: 'most-sixes',
     text: mostSixes === 0
-      ? 'Nobody has hit a six in this match yet.'
-      : `Most sixes in this match: ${batters.filter((row) => row.sixes === mostSixes).map((row) => row.player).join(' and ')} with ${mostSixes}.`,
+      ? `Nobody has hit a six in ${label} yet.`
+      : `Most sixes in ${label}: ${batters.filter((row) => row.sixes === mostSixes).map((row) => row.player).join(' and ')} with ${mostSixes}.`,
   });
 
   const mostWickets = Math.max(...bowlers.map((row) => row.wickets));
@@ -162,10 +184,18 @@ function bestFacts(innings: BallMessage[][]): Fact[] {
   facts.push({
     id: 'best-bowler',
     text: mostWickets === 0
-      ? 'No bowler has taken a wicket in this match yet.'
-      : `Best bowler of this match: ${withMost.filter((row) => row.runs === fewestRuns).map((row) => `${row.player} with ${count(row.wickets, 'wicket')} for ${count(row.runs, 'run')}`).join(', and ')}.`,
+      ? `No bowler has taken a wicket in ${label} yet.`
+      : `Best bowler of ${label}: ${withMost.filter((row) => row.runs === fewestRuns).map((row) => `${row.player} with ${count(row.wickets, 'wicket')} for ${count(row.runs, 'run')}`).join(', and ')}.`,
   });
   return facts;
+}
+
+/** For example "Mumbai Indians won by 12 runs". Takes the last ball of each innings. */
+export function matchResult(one: BallMessage, two: BallMessage) {
+  const lead = two.score.runs - one.score.runs;
+  if (lead > 0) return `${teamsFor(two.innings).batting.name} won by ${count(10 - two.score.wickets, 'wicket')}`;
+  if (lead < 0) return `${teamsFor(one.innings).batting.name} won by ${count(-lead, 'run')}`;
+  return 'The match was a tie';
 }
 
 /** Who won the match before this one. Nothing if we don't have both innings. */
@@ -173,14 +203,10 @@ function previousMatchFacts(first: BallMessage[], second: BallMessage[]): Fact[]
   const [one, two] = [first.at(-1), second.at(-1)];
   if (!one || !two) return [];
   const [teamOne, teamTwo] = [teamsFor(one.innings).batting.name, teamsFor(two.innings).batting.name];
-  const lead = two.score.runs - one.score.runs;
-  let result = 'The match was a tie';
-  if (lead > 0) result = `${teamTwo} won by ${count(10 - two.score.wickets, 'wicket')}`;
-  if (lead < 0) result = `${teamOne} won by ${count(-lead, 'run')}`;
   return [
     {
       id: 'previous-match',
-      text: `In the previous match, ${teamOne} made ${one.score.runs}/${one.score.wickets} and ${teamTwo} made ${two.score.runs}/${two.score.wickets}. ${result}.`,
+      text: `In the previous match, ${teamOne} made ${one.score.runs}/${one.score.wickets} and ${teamTwo} made ${two.score.runs}/${two.score.wickets}. ${matchResult(one, two)}.`,
     },
   ];
 }
@@ -203,4 +229,4 @@ function isOver({ score }: InningsCard) {
 
 const inningsName = (innings: number) => (innings % 2 === 1 ? '1st innings' : '2nd innings');
 export const slug = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, '-');
-const count = (n: number, word: string) => `${n} ${n === 1 ? word : word === 'six' ? 'sixes' : `${word}s`}`;
+export const count = (n: number, word: string) => `${n} ${n === 1 ? word : word === 'six' ? 'sixes' : `${word}s`}`;

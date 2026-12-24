@@ -2,13 +2,14 @@ import {
   type BallMessage,
   type ChatMessage,
   firstInningsOfMatch,
+  type InningsSummary,
   type LeaderboardRow,
   type MatchDetail,
   type MatchEvent,
   WS_PATH,
 } from '@krikbuzz/shared'
 import { useEffect, useState } from 'react'
-import { getChat, getLeaderboard, getMatch } from '@/lib/api'
+import { getChat, getLeaderboard, getMatch, getSummaries } from '@/lib/api'
 
 /** Balls to keep from before the current match, so the feed isn't empty when a new match starts. */
 const OLDER_BALLS = 30
@@ -20,7 +21,7 @@ const SILENCE_MS = 10_000
 /** A tab nobody has looked at for this long disconnects, so the server doesn't write commentary for it. */
 const HIDDEN_MS = 60_000
 const MAX_RETRY_MS = 10_000
-/** How long to wait before loading the leaderboard and chat again after a failure. */
+/** How long to wait before loading the leaderboard, chat and summary again after a failure. */
 const LOAD_RETRY_MS = 5_000
 
 export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting'
@@ -35,12 +36,26 @@ export interface LiveMatch {
   leaderboard: LeaderboardRow[] | null
   /** Oldest first. Null until it has loaded. */
   chat: ChatMessage[] | null
-  /** The leaderboard or chat couldn't be loaded. It is tried again by itself. */
+  /** Of the innings that ended last. Undefined until it has loaded, null if no innings has ended yet. */
+  summary: InningsSummary | null | undefined
+  /** The batting team of a summary that arrived while watching, for screen readers. */
+  newSummaryOf: string | null
+  /** The leaderboard, chat or summary couldn't be loaded. It is tried again by itself. */
   loadFailed: boolean
   status: ConnectionStatus
 }
 
-const EMPTY: LiveMatch = { match: null, balls: [], liveBall: null, leaderboard: null, chat: null, loadFailed: false, status: 'connecting' }
+const EMPTY: LiveMatch = {
+  match: null,
+  balls: [],
+  liveBall: null,
+  leaderboard: null,
+  chat: null,
+  summary: undefined,
+  newSummaryOf: null,
+  loadFailed: false,
+  status: 'connecting',
+}
 
 /**
  * Follows a match over a WebSocket. It remembers the last seq it received, and
@@ -93,7 +108,7 @@ export function useMatchSocket(matchId: string): LiveMatch {
         connectedAt = Date.now()
         setState((old) => ({ ...old, status: 'live' }))
         // Only balls are replayed, so load the rest again after each connection.
-        void loadBoardAndChat()
+        void loadTheRest()
       }
       socket.onmessage = (message: MessageEvent<string>) => {
         const event = JSON.parse(message.data) as MatchEvent
@@ -107,6 +122,9 @@ export function useMatchSocket(matchId: string): LiveMatch {
           })
         } else if (event.type === 'chat-deleted') {
           setState((old) => ({ ...old, chat: old.chat?.filter((message) => message.id !== event.id) ?? null }))
+        } else if (event.type === 'summary') {
+          showSummary(event)
+          setState((old) => ({ ...old, newSummaryOf: event.battingTeam }))
         }
       }
       socket.onclose = () => {
@@ -114,25 +132,32 @@ export function useMatchSocket(matchId: string): LiveMatch {
       }
     }
 
-    async function loadBoardAndChat() {
+    async function loadTheRest() {
       clearTimeout(loadTimer)
       try {
-        const [leaderboard, history] = await Promise.all([
+        const [leaderboard, history, summaries] = await Promise.all([
           getLeaderboard(matchId, abort.signal),
           getChat(matchId, abort.signal),
+          getSummaries(matchId, abort.signal),
         ])
         showLeaderboard(leaderboard)
         showChatHistory(history)
+        showSummary(summaries[0] ?? null)
         setState((old) => ({ ...old, loadFailed: false }))
       } catch {
         if (abort.signal.aborted) return
         setState((old) => ({ ...old, loadFailed: true }))
-        loadTimer = setTimeout(loadBoardAndChat, LOAD_RETRY_MS)
+        loadTimer = setTimeout(loadTheRest, LOAD_RETRY_MS)
       }
     }
 
     function showLeaderboard(leaderboard: LeaderboardRow[]) {
       setState((old) => ({ ...old, leaderboard }))
+    }
+
+    /** A newer one can arrive over the WebSocket while the stored one loads, so the later innings wins. */
+    function showSummary(summary: InningsSummary | null) {
+      setState((old) => (old.summary && old.summary.innings > (summary?.innings ?? 0) ? old : { ...old, summary }))
     }
 
     function showChatHistory(history: ChatMessage[]) {

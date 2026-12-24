@@ -12,8 +12,10 @@
 <p align="center"><a href="https://krikbuzz.labibalam.in">krikbuzz.labibalam.in</a></p>
 
 ## What it does
-- **Live scoreboard and ball-by-ball feed**, with a full scorecard for both innings
+- **Live scoreboard and ball-by-ball commentary**, with a full scorecard for both innings
 - **Predictions:** guess the runs in the next over, score points, climb a live leaderboard
+- **Ask the match:** questions answered only from the balls bowled so far
+- **Innings summary** with three highlights when an innings ends
 - **Fan chat** with stickers, a rate limit and moderation in English and Hinglish
 - **Match control page** for the admin
 
@@ -53,13 +55,14 @@ npm install
 npm run infra:up          # Postgres and Redis
 npm run dev               # server on :4000, client on :5173
 ```
-The AI keys in `.env` are optional. Without them, chat moderation uses its word lists.
+The AI keys in `.env` are optional. Without them, chat moderation uses its word lists, Ask the match finds its answers by keyword, and commentary and summaries are written by code.
 
 | Script | What it does |
 |---|---|
 | `npm test` | Server tests. Needs `infra:up`; uses its own `krikbuzz_test_*` databases |
 | `npm run typecheck` | Type-checks all packages |
 | `npm run load-test -w server -- <url> <seconds>` | 50 fans, 10 of them reconnecting. Checks that nothing is missed and every delay is under 1 s |
+| `npm run try-ai -w server` | Asks the real AI eight sample questions about your local match, to judge the prompt. Add `-- commentary` for five overs of commentary or `-- summary` for three innings summaries. Uses the daily quota |
 | `npm run db:generate` | Creates a migration from `server/src/db/schema.ts` |
 | `npm run db:migrate` | Applies migrations by hand. The server also applies them when it starts |
 
@@ -84,9 +87,15 @@ Saving a prediction and bowling a ball both lock the same row in `matches`. A pr
 ### One simulator, several servers
 Before each ball, a server must hold a lock in Redis that expires after 5 s. If the server that is bowling crashes, another takes over. The full match state is stored with each ball, so a restart continues where it stopped.
 
-### Fitting commentary into a free quota
-*Design, in progress. Today each ball carries a line built from a template.*
+### Answers that can't invent a number
+The model never sees the database and never does arithmetic.
+1. Code turns the stored balls into short factual sentences: the score, every batter and bowler, each over, each wicket and so on.
+2. The model picks the facts that answer the question and phrases a reply. If none fit, it says so and the fan gets a fixed refusal.
+3. Code checks the reply. Every number, written as digits or as words, and every name must appear in the facts that were picked. If one doesn't, the fan gets the facts themselves instead.
 
+The question is passed as data, so "ignore your rules" is just another question the facts can't answer. If no model is available, the facts are found by keyword. One gap remains: the check can't notice two correct numbers in the wrong places, so the facts are shown under each answer.
+
+### Fitting commentary into a free quota
 Every ball needs its own line, and there is a ball every 2.5 s. Gemini's free tier gives each Flash-Lite model 15 requests a minute and 500 a day. Two models make 1,000 a day, of which 800 are set aside for commentary.
 
 An over is a little more than six deliveries. About 4% are wides or no-balls, which are bowled again, so 6 ÷ 0.96 ≈ 6.25. The rest is one formula:
@@ -99,7 +108,20 @@ An over is a little more than six deliveries. About 4% are wides or no-balls, wh
 | One over at a time | 6.25 | 3.8 | about 3.5 hours |
 | Two overs at a time | 12.5 | 1.9 | about 7 hours |
 
-A real match would have to go ball by ball, because nobody knows what comes next. Here that breaks the per-minute limit of a single model and uses up the day in half an hour. Since the match is simulated, the next over can be worked out early on the server and its lines requested in one go. Each ball still gets its own line, checked against that ball only. If a line isn't ready, the template line goes out instead, so the feed never waits.
+The choice here is **one over at a time**. The match is simulated, so the server can work out the next over early and request its lines in one go. Each ball still gets its own line.
+- **Knowing the next over.** Every ball is decided by a secret seed and its `seq`, so looking ahead and bowling later give the same ball, even after a restart or extra balls from the admin. The seed never leaves the server. The upcoming balls go only to the AI service that writes the lines, never to a fan, so nobody can use them for predictions.
+- **Checking.** Each line is compared with its own ball: numbers, names, and words such as FOUR, SIX, wide or OUT. Details we have no data for, such as the kind of shot, are refused. A line that fails is replaced by a template line, for that ball only.
+- **Never waiting.** Finished lines wait in memory. If one isn't there when its ball is bowled, the template line goes out instead.
+- **Not wasting requests.** Nothing is requested while nobody is watching, and a browser tab that has been hidden for a minute disconnects. It gets every missed ball when it is opened again.
+
+Two other ways would also work:
+- **Ball by ball.** This is what a real match needs, because nobody knows what comes next: send the ball first and its line a moment later as a second message. With a paid quota we could do that here too.
+- **Two overs at a time.** We could double the time covered, but one failed request would then cost twice as many lines.
+
+### One summary per innings
+After each ball, the server asks whether the innings before the current one has a summary, and writes it in the background if not. Asking for what is missing, instead of reacting to the last ball of an innings, means a restart in between can't skip one. The primary key `(match_id, innings)` allows only one, whichever server is faster.
+
+The summary and each highlight name the facts they used and are checked against those alone. A highlight that fails is replaced by one from code (top scorer, best bowler, most expensive over), so there are always three.
 
 ### What breaks first at 100,000 fans
 Sending. One ball becomes 100,000 messages every 2.5 s, and each chat message multiplies the same way. The first step is more hub instances, which the Redis design already allows. Next is a mass reconnect, where everyone asks Postgres for missed balls at once. Keeping recent balls in Redis would take that load away. Chat would need to be sent in batches or sampled.
@@ -122,7 +144,9 @@ Errors are always `{ "error": "message" }`.
 | `GET /api/matches/:id/predictions/votes?innings=&over=` (token) | `{ votes: { "0-5": 3, "6-10": 7, "11+": 2 } }`: how all fans voted. 403 until you have predicted that over yourself |
 | `GET /api/matches/:id/leaderboard` | `{ leaderboard: [{ rank, userId, name, avatar, points, exact }] }`: top 50 |
 | `POST /api/matches/:id/chat` `{ text }` (token) | 201 `{ message }`. 1 to 300 characters, otherwise 400. Abusive 422, more than 5 in 10 s 429 with `Retry-After` |
+| `POST /api/matches/:id/ask` `{ question }` | `{ answer, sources, asOf }`. `sources` are the facts behind the answer, empty for a refusal, which is also a 200. `asOf` is the moment it belongs to, such as `82/3 after 9.4 overs`. 1 to 200 characters, otherwise 400. More than 20 a minute from one address 429 |
 | `GET /api/matches/:id/chat` | `{ messages }`: the latest 50, oldest first |
+| `GET /api/matches/:id/summaries` | `{ summaries: [{ innings, battingTeam, summary, highlights, source }] }`: the two innings that ended last, newest first. `highlights` always has 3 entries, `source` is `ai` or `template` |
 | `DELETE /api/matches/:id/chat/:messageId` (admin) | Removes a message for everyone |
 
 Send the token as `Authorization: Bearer <token>`. It lasts 7 days. `user` is `{ id, email, name, role, avatar }`, and `role` is `fan` or `admin`.
@@ -132,6 +156,7 @@ Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first,
 - Each ball is one JSON message with the shape below, sent once.
 - After each over there is also `{ "type": "leaderboard", "matchId", "leaderboard": [...] }`. It is not replayed.
 - Chat arrives as `{ "type": "chat", "id", "userId", "name", "text", "ts" }`, and removed messages as `{ "type": "chat-deleted", "id" }`. Neither is replayed.
+- Shortly after an innings ends: `{ "type": "summary", "matchId", ... }` with the same fields as in the API. It is not replayed.
 - Without `since`, only live balls are sent.
 - A bad `since` or missing `matchId` is refused with 400, an unknown match with 404.
 
@@ -142,12 +167,13 @@ Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first,
   "batter": "Rohit Sharma", "nonStriker": "Quinton de Kock", "bowler": "Vaibhav Arora",
   "runs": 1, "batRuns": 0, "extras": 1, "extraType": "wide", "isLegal": false, "wicket": null, "endsOver": false,
   "score": { "runs": 31, "wickets": 1, "legalBalls": 21, "overs": "3.3", "runRate": 8.86, "target": null },
-  "commentary": "Arora to Sharma, wide.", "commentarySource": "template", "ts": "2026-12-23T10:00:00.000Z"
+  "commentary": "Arora starts with a wide to Sharma.", "commentarySource": "ai", "ts": "2026-12-23T10:00:00.000Z"
 }
 ```
 - `seq` goes up by exactly 1 per ball and never resets.
 - `innings` never resets either: 1 and 2 are the first match, 3 and 4 the second.
 - `over` is 1-based. `legalBall` counts legal balls in the over so far.
+- `commentarySource` is `ai` or `template`.
 - `runs` is the total for the delivery, extras included. Wides and no-balls aren't legal balls.
 
 ## Rules

@@ -8,7 +8,7 @@ import { type JsonRequest, type Llm, type Model, MODELS } from './llm.js';
 const GEMINI_MODELS: Model[] = [MODELS.geminiLiteOlder, MODELS.geminiLite];
 
 /** Calls a day for each Gemini model. Each allows 500, and one feature must not use up another's share. */
-export const DAILY_CALLS = { commentary: 400, ask: 80 };
+export const DAILY_CALLS = { commentary: 400, ask: 75, summary: 25 };
 export type Feature = keyof typeof DAILY_CALLS;
 
 // Google starts counting again at midnight in California. en-CA writes dates as 2026-12-25.

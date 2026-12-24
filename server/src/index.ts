@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { DAILY_CALLS } from './ai/budget.js';
 import { Commentator } from './ai/commentator.js';
 import { HttpLlm } from './ai/llm.js';
+import { Summariser } from './ai/summary.js';
 import { createApp } from './app.js';
 import { seedAdmin } from './auth/seedAdmin.js';
 import { loadConfig } from './config.js';
@@ -21,9 +22,11 @@ const llm = new HttpLlm({ gemini: config.GEMINI_API_KEY, groq: config.GROQ_API_K
 if (!config.GEMINI_API_KEY || !config.GROQ_API_KEY) logger.warn('an AI key is missing; some AI features will use fallbacks');
 
 // Your computer and the live site share one free quota, so development only gets a small part.
-const dailyCalls = config.COMMENTARY_DAILY_CALLS ?? (config.NODE_ENV === 'production' ? DAILY_CALLS.commentary : 20);
+const isLive = config.NODE_ENV === 'production';
+const dailyCalls = config.COMMENTARY_DAILY_CALLS ?? (isLive ? DAILY_CALLS.commentary : 20);
 const commentator = new Commentator(db, redis, llm, 'demo', dailyCalls);
-const simulator = new Simulator(db, redis, 'demo', undefined, commentator);
+const summariser = new Summariser(db, redis, llm, 'demo', isLive ? DAILY_CALLS.summary : 5);
+const simulator = new Simulator(db, redis, 'demo', undefined, commentator, summariser);
 await simulator.start();
 
 const server = createServer(createApp({ db, redis, jwtSecret: config.JWT_SECRET, llm, commentator }));

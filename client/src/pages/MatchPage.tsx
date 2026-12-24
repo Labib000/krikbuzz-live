@@ -11,6 +11,7 @@ import { MiniScore } from '@/components/MiniScore'
 import { PredictPanel } from '@/components/PredictPanel'
 import { Scoreboard } from '@/components/Scoreboard'
 import { ScorecardPanel } from '@/components/ScorecardPanel'
+import { SummaryCard } from '@/components/SummaryCard'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Welcome } from '@/components/Welcome'
@@ -19,7 +20,7 @@ import { useMediaQuery } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
 
 export function MatchPage() {
-  const { match, balls, liveBall, leaderboard, chat, loadFailed, status } = useMatchSocket('demo')
+  const { match, balls, liveBall, leaderboard, chat, summary, newSummaryOf, loadFailed, status } = useMatchSocket('demo')
   const { user, loading } = useAuth()
   const isTablet = useMediaQuery('(min-width: 48rem)')
   const isDesktop = useMediaQuery('(min-width: 80rem)')
@@ -56,7 +57,12 @@ export function MatchPage() {
       setText={setChatText}
     />
   )
-  const scorecard = <ScorecardPanel match={match} balls={balls} />
+  const scorecard = (
+    <div className="grid grid-cols-1 gap-4">
+      <SummaryCard summary={summary} failed={loadFailed} />
+      <ScorecardPanel match={match} balls={balls} />
+    </div>
+  )
 
   return (
     <main id="main" className="mx-auto max-w-[90rem] p-4">
@@ -66,6 +72,10 @@ export function MatchPage() {
       {/* Always present, so screen readers announce the message when it appears. */}
       <div role="status" className="sr-only">
         {status === 'reconnecting' && 'Connection lost. Reconnecting. You won’t miss a ball.'}
+      </div>
+      {/* Here and not in the card, which can be in a hidden tab. Only says it is ready: the text would be too much. */}
+      <div role="status" className="sr-only">
+        {newSummaryOf && `The summary of the ${newSummaryOf} innings is ready, above the scorecard.`}
       </div>
       <MiniScore match={match} balls={balls} status={status} />
 

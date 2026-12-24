@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Redis } from 'ioredis';
 import type { Commentator } from '../ai/commentator.js';
+import type { Summariser } from '../ai/summary.js';
 import type { Db } from '../db/client.js';
 import { logger } from '../lib/logger.js';
 import { ensureMatch } from './bowlNext.js';
@@ -24,6 +25,7 @@ export class Simulator {
     private readonly matchId: string,
     private readonly intervalMs = BALL_INTERVAL_MS,
     private readonly commentator?: Commentator,
+    private readonly summariser?: Summariser,
   ) {
     this.lock = new LeaderLock(redis, `sim-leader:${matchId}`);
   }
@@ -46,9 +48,10 @@ export class Simulator {
       let wait = STANDBY_CHECK_MS;
       try {
         if (await this.lock.hold()) {
-          await playBall(this.db, this.redis, this.matchId, this.commentator);
-          // Not awaited: the AI prepares later lines while the match goes on. It never throws.
+          const ball = await playBall(this.db, this.redis, this.matchId, this.commentator);
+          // Not awaited: the AI works while the match goes on. Neither of these ever throws.
           void this.commentator?.prepare();
+          void this.summariser?.run(ball.innings - 1);
           // Count from the planned time, not from now, so small delays don't add up.
           // After a long pause, start again from now rather than rushing out many balls.
           nextBallAt = Math.max(nextBallAt + this.intervalMs, Date.now());
