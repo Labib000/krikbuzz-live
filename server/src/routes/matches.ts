@@ -12,6 +12,7 @@ import {
 import { Router } from 'express';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import type { Commentator } from '../ai/commentator.js';
 import { ballsAfter, ballsFromInnings } from '../db/balls.js';
 import type { Db } from '../db/client.js';
 import { getMatch } from '../db/matches.js';
@@ -60,7 +61,7 @@ const votesQuerySchema = z.object({
 /** Extra balls to bowl right now. One over's worth at most. */
 const simulateSchema = z.object({ balls: z.number().int().min(1).max(6).default(1) });
 
-export function createMatchesRouter(db: Db, redis: Redis, jwtSecret: string) {
+export function createMatchesRouter(db: Db, redis: Redis, jwtSecret: string, commentator?: Commentator) {
   const router = Router();
 
   const findMatch = (id: string) => getMatch(db, id);
@@ -130,7 +131,7 @@ export function createMatchesRouter(db: Db, redis: Redis, jwtSecret: string) {
     const bowled: BallMessage[] = [];
     // Safe on any instance, even while the simulator bowls: each ball locks the match row.
     for (let i = 0; i < count; i++) {
-      bowled.push(await playBall(db, redis, match.id));
+      bowled.push(await playBall(db, redis, match.id, commentator));
     }
     res.json({ balls: bowled });
   });

@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { DAILY_CALLS } from './ai/budget.js';
+import { Commentator } from './ai/commentator.js';
 import { HttpLlm } from './ai/llm.js';
 import { createApp } from './app.js';
 import { seedAdmin } from './auth/seedAdmin.js';
@@ -15,16 +17,19 @@ const { pool, db } = createDb(config.DATABASE_URL);
 await runMigrations(pool);
 await seedAdmin(db, config.ADMIN_EMAIL, config.ADMIN_PASSWORD);
 const redis = createRedis(config.REDIS_URL);
-const simulator = new Simulator(db, redis, 'demo');
-await simulator.start();
-
 const llm = new HttpLlm({ gemini: config.GEMINI_API_KEY, groq: config.GROQ_API_KEY });
 if (!config.GEMINI_API_KEY || !config.GROQ_API_KEY) logger.warn('an AI key is missing; some AI features will use fallbacks');
 
-const server = createServer(createApp({ db, redis, jwtSecret: config.JWT_SECRET, llm }));
+// Your computer and the live site share one free quota, so development only gets a small part.
+const dailyCalls = config.COMMENTARY_DAILY_CALLS ?? (config.NODE_ENV === 'production' ? DAILY_CALLS.commentary : 20);
+const commentator = new Commentator(db, redis, llm, 'demo', dailyCalls);
+const simulator = new Simulator(db, redis, 'demo', undefined, commentator);
+await simulator.start();
+
+const server = createServer(createApp({ db, redis, jwtSecret: config.JWT_SECRET, llm, commentator }));
 // The WebSocket hub shares this HTTP server, on /ws.
 const subscriber = createRedis(config.REDIS_URL);
-const hub = new MatchHub(db, subscriber);
+const hub = new MatchHub(db, subscriber, redis);
 await hub.start(server);
 server.listen(config.PORT, () => logger.info(`server listening on port ${config.PORT}`));
 

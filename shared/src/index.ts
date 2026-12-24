@@ -190,3 +190,14 @@ export interface ChatDeletedMessage {
 }
 
 export const CHAT_MAX_LENGTH = 300;
+
+export const ASK_MAX_LENGTH = 200;
+
+/** Reply to "Ask the match". */
+export interface AskResponse {
+  answer: string;
+  /** The moment the answer belongs to, for example "82/3 after 9.4 overs". The match moves on every 2.5 s. */
+  asOf: string;
+  /** The facts behind the answer, worked out from the stored balls. Empty when the question can't be answered. */
+  sources: string[];
+}

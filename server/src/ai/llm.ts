@@ -18,7 +18,9 @@ export const MODELS = {
   // Groq's free tier allows about 100 requests a day for each model, so we spread the work.
   qwen: { provider: 'groq', id: 'qwen/qwen3.8-27b', extra: { reasoning_effort: 'none' } },
   gptOssSmall: { provider: 'groq', id: 'openai/gpt-oss-20b', extra: { reasoning_effort: 'low' } },
+  // Gemini's free tier allows 500 requests a day for each of these. See budget.ts.
   geminiLite: { provider: 'gemini', id: 'gemini-3.5-flash-lite' },
+  geminiLiteOlder: { provider: 'gemini', id: 'gemini-3.1-flash-lite' },
 } satisfies Record<string, Model>;
 
 export interface JsonRequest<T> {

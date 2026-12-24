@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { type IncomingMessage, type Server, STATUS_CODES } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { type BallMessage, type MatchEvent, WS_PATH } from '@krikbuzz/shared';
@@ -10,6 +11,7 @@ import { matches } from '../db/schema.js';
 import { logger } from '../lib/logger.js';
 import { sinceSchema } from '../routes/matches.js';
 import { matchChannel } from '../sim/publish.js';
+import { REPORT_MS, reportFans } from './fans.js';
 
 const HEARTBEAT_MS = 25_000;
 /** A fan this many unsent bytes behind is too slow. We drop them; they reconnect with `since`. */
@@ -39,12 +41,15 @@ export class MatchHub {
   // noServer: we check the request ourselves before accepting it. Fans never send us large messages.
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   private readonly rooms = new Map<string, Room>();
+  private readonly instanceId = randomUUID();
+  private readonly report = setInterval(() => this.rooms.forEach((_room, matchId) => this.reportCount(matchId)), REPORT_MS);
   private readonly heartbeat = setInterval(() => this.pingAll(), HEARTBEAT_MS);
 
-  /** `subscriber` needs its own Redis connection: a subscribed one can't run other commands. */
+  /** `subscriber` needs its own Redis connection: a subscribed one can't run other commands, so those use `redis`. */
   constructor(
     private readonly db: Db,
     private readonly subscriber: Redis,
+    private readonly redis: Redis,
   ) {}
 
   async start(server: Server) {
@@ -63,6 +68,7 @@ export class MatchHub {
   /** Tells every fan we are going away. Their browsers reconnect, to another instance or the new version. */
   async close() {
     clearInterval(this.heartbeat);
+    clearInterval(this.report);
     const all = [...this.wss.clients];
     for (const ws of all) ws.close(1001, 'server restarting');
     // Give them a moment to say goodbye, then cut off whoever is left.
@@ -106,12 +112,16 @@ export class MatchHub {
     let room = this.rooms.get(matchId);
     if (!room) this.rooms.set(matchId, (room = { clients: new Set(), lastSeq: matchLastSeq, queue: Promise.resolve() }));
     room.clients.add(client);
+    if (room.clients.size === 1) this.reportCount(matchId);
 
     ws.on('pong', () => (client.alive = true));
     ws.on('error', () => ws.terminate());
     ws.on('close', () => {
       room.clients.delete(client);
-      if (room.clients.size === 0 && this.rooms.get(matchId) === room) this.rooms.delete(matchId);
+      if (room.clients.size === 0 && this.rooms.get(matchId) === room) {
+        this.rooms.delete(matchId);
+        this.reportCount(matchId);
+      }
     });
 
     for await (const batch of ballsAfter(this.db, matchId, since)) {
@@ -124,6 +134,12 @@ export class MatchHub {
     // There is no `await` from here on, so no live ball can slip in between.
     for (const ball of client.waiting ?? []) sendBall(client, ball, JSON.stringify(ball));
     client.waiting = null;
+  }
+
+  /** Tells the other instances how many fans we have, so nobody pays for AI lines that no one reads. */
+  private reportCount(matchId: string) {
+    const count = this.rooms.get(matchId)?.clients.size ?? 0;
+    reportFans(this.redis, matchId, this.instanceId, count).catch((err: unknown) => logger.warn({ err }, 'could not report fans'));
   }
 
   private onRedisMessage(channel: string, text: string) {

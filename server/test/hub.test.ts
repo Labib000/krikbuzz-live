@@ -10,6 +10,7 @@ import { createRedis } from '../src/lib/redis.js';
 import { bowlNext, ensureMatch } from '../src/sim/bowlNext.js';
 import { playBall } from '../src/sim/playBall.js';
 import { matchChannel } from '../src/sim/publish.js';
+import { fansOnline } from '../src/ws/fans.js';
 import { MatchHub } from '../src/ws/hub.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-db.js';
 
@@ -20,7 +21,7 @@ const redis = createRedis(TEST_REDIS_URL);
 async function startInstance() {
   const server = createServer();
   const subscriber = createRedis(TEST_REDIS_URL);
-  const hub = new MatchHub(db, subscriber);
+  const hub = new MatchHub(db, subscriber, redis);
   await hub.start(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
@@ -167,5 +168,22 @@ describe('bad requests', () => {
     const ws = new WebSocket(one.url + path);
     const error = await new Promise<Error>((resolve) => ws.once('error', resolve));
     expect(error.message).toContain(String(status));
+  });
+});
+
+describe('counting fans', () => {
+  it('adds up both instances and goes back to 0', async () => {
+    const matchId = await newMatch(1);
+    const fans = [await connect(matchId, 0, one), await connect(matchId, 0, two)];
+    await expect.poll(() => fansOnline(redis, matchId)).toBe(2);
+    for (const { ws } of fans) ws.close();
+    await expect.poll(() => fansOnline(redis, matchId)).toBe(0);
+  });
+
+  it('ignores an instance that stopped reporting', async () => {
+    const matchId = `test-${randomUUID()}`;
+    await redis.hset(`fans:${matchId}`, 'crashed', `5:${Date.now() - 60_000}`, 'alive', `2:${Date.now()}`);
+    expect(await fansOnline(redis, matchId)).toBe(2);
+    await redis.del(`fans:${matchId}`);
   });
 });

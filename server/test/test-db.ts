@@ -1,7 +1,8 @@
 // Separate databases, so tests never touch your local match data. Needs `npm run infra:up`.
 export const BASE_DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://krikbuzz:krikbuzz@localhost:5432/krikbuzz_test';
-export const TEST_REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://localhost:6380';
+/** Redis database 1. Your local app uses 0, so tests never touch its AI call counters. */
+export const TEST_REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://localhost:6380/1';
 
 /** Test files run in parallel. Each worker (1, 2, ...) has its own database, so they can't disturb each other. */
 export const WORKERS = 4;

@@ -45,6 +45,8 @@ export const matches = pgTable('matches', {
   lastSeq: integer('last_seq').notNull().default(0),
   // Everything the simulator needs to bowl the next ball, so a restart carries on where it stopped.
   state: jsonb('state').$type<MatchState>(),
+  // Secret: decides every future ball (see sim/ballRng.ts). It must never be sent to anyone.
+  seed: text('seed').notNull().default(sql`gen_random_uuid()::text`),
   createdAt: createdAt(),
 });
 

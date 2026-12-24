@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { balls, matches } from '../db/schema.js';
 import { scoreOver, voidUnplayedOvers } from '../predictions/scoring.js';
+import { ballRng } from './ballRng.js';
 import { templateLine } from './commentary.js';
 import { bowl, newInnings, type Rng, toScore } from './engine.js';
 import { TEAMS } from './teams.js';
@@ -53,23 +54,31 @@ export async function ensureMatch(db: Db, matchId: string) {
  * Bowls and stores one ball. The state is read from the database every time, so
  * nothing is lost in a restart. The ball, the new state and any prediction points
  * are saved in one transaction: all are stored, or none is.
+ * `lineFor` looks up a prepared AI line. It must answer at once, because the ball waits for it.
+ * Tests pass `rng` to choose what happens.
  */
-export async function bowlNext(db: Db, matchId: string, rng: Rng = Math.random): Promise<BallMessage> {
+export async function bowlNext(
+  db: Db,
+  matchId: string,
+  rng?: Rng,
+  lineFor?: (seq: number) => string | undefined,
+): Promise<BallMessage> {
   return db.transaction(async (tx) => {
     // FOR UPDATE locks the row, so a second caller waits here and then sees the new seq.
     const [match] = await tx.select().from(matches).where(eq(matches.id, matchId)).for('update');
     if (!match?.state) throw new Error(`Match ${matchId} is not set up`);
 
-    const { delivery, next } = bowl(match.state, rng);
     const seq = match.lastSeq + 1;
+    const { delivery, next } = bowl(match.state, rng ?? ballRng(match.seed, seq));
+    const aiLine = lineFor?.(seq);
     const [row] = await tx
       .insert(balls)
       .values({
         ...delivery,
         matchId,
         seq,
-        commentary: templateLine(delivery),
-        commentarySource: 'template',
+        commentary: aiLine ?? templateLine(delivery),
+        commentarySource: aiLine ? 'ai' : 'template',
         createdAt: new Date(),
       })
       .returning();

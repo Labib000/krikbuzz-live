@@ -10,6 +10,8 @@ const envSchema = z
     // Optional: without them the AI features use their fallbacks.
     GEMINI_API_KEY: z.string().trim().default(''),
     GROQ_API_KEY: z.string().trim().default(''),
+    // AI commentary calls a day for each Gemini model. See index.ts for the default.
+    COMMENTARY_DAILY_CALLS: z.coerce.number().int().min(0).max(500).optional(),
     ADMIN_EMAIL: z.email(),
     ADMIN_PASSWORD: z.string().min(8, 'must be at least 8 characters'),
   })

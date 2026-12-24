@@ -6,9 +6,11 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import type { Redis } from 'ioredis';
+import type { Commentator } from './ai/commentator.js';
 import type { Llm } from './ai/llm.js';
 import type { Db } from './db/client.js';
 import { apiNotFound, errorHandler } from './middleware/errors.js';
+import { createAskRouter } from './routes/ask.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createChatRouter } from './routes/chat.js';
 import { createMatchesRouter } from './routes/matches.js';
@@ -21,11 +23,12 @@ export interface AppDeps {
   redis: Redis;
   jwtSecret: string;
   llm: Llm;
+  commentator?: Commentator;
   clientDir?: string;
 }
 
 // The Express app on its own, so tests can use it without opening a port.
-export function createApp({ db, redis, jwtSecret, llm, clientDir = DEFAULT_CLIENT_DIR }: AppDeps) {
+export function createApp({ db, redis, jwtSecret, llm, commentator, clientDir = DEFAULT_CLIENT_DIR }: AppDeps) {
   const app = express();
   // Railway puts one proxy in front of us; trust it so req.ip is the fan's address.
   app.set('trust proxy', 1);
@@ -48,8 +51,9 @@ export function createApp({ db, redis, jwtSecret, llm, clientDir = DEFAULT_CLIEN
   });
 
   app.use('/api/auth', createAuthRouter(db, redis, jwtSecret));
-  app.use('/api/matches', createMatchesRouter(db, redis, jwtSecret));
+  app.use('/api/matches', createMatchesRouter(db, redis, jwtSecret, commentator));
   app.use('/api/matches', createChatRouter(db, redis, jwtSecret, llm));
+  app.use('/api/matches', createAskRouter(db, redis, llm));
 
   // Must stay after every API route and before the website fallback.
   app.use(['/api', '/ws'], apiNotFound);
