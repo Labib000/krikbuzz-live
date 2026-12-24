@@ -1,32 +1,108 @@
-# Krikbuzz Live
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo.svg" alt="Krikbuzz Live" width="340">
+  </picture>
+</p>
 
-Real-time cricket match centre with AI: live scoreboard, ball-by-ball feed, predictions, leaderboard, fan chat and "Ask the match".
+<p align="center">
+  A live cricket match centre. Every ball reaches every fan within a second, and a fan who drops off gets back every ball they missed.
+</p>
 
-## Stack
-- **client/**: React + Vite (TypeScript), Tailwind + shadcn/ui, mobile-first, dark and light theme
-- **server/**: Express 5 API + `ws` WebSocket hub + ball simulator
-- **shared/**: types, and the scorecard calculation used by both server and browser
-- Postgres (Drizzle ORM), Redis (pub/sub), Gemini and Groq (commentary, Q&A, moderation)
-- One deployment: in production the server also serves the built client, so the site, `/api` and `/ws` share one URL
+<p align="center"><a href="https://krikbuzz.labibalam.in">krikbuzz.labibalam.in</a></p>
 
-## Local setup
+## What it does
+- **Live scoreboard and ball-by-ball feed**, with a full scorecard for both innings
+- **Predictions:** guess the runs in the next over, score points, climb a live leaderboard
+- **Fan chat** with stickers, a rate limit and moderation in English and Hinglish
+- **Match control page** for the admin
+
+The match never stops: a simulator bowls a ball every 2.5 s, 20 overs a side, and starts a new match when one ends. Mumbai Indians play Kolkata Knight Riders with players from their IPL 2027 squads. **Only the names are real. Every result is made up**, and the site says so on every page.
+
+## How it fits together
+```
+Simulator (one leader)
+   │  saves ball, score and points together
+   ▼
+Postgres
+   │  then announces the ball
+   ▼
+Redis pub/sub
+   │
+   ▼
+WebSocket hub (every server)
+   │
+   ▼
+Fans
+```
+Everything else, such as login, predictions and chat, goes through the REST API.
+
+| Folder | Contents |
+|---|---|
+| `client/` | React and Vite, Tailwind with shadcn/ui |
+| `server/` | Express 5 API, WebSocket hub (`ws`), simulator, Drizzle ORM |
+| `shared/` | Types, and the scorecard calculation used by both sides |
+
+In production the server also serves the built client, so the site, `/api` and `/ws` share one URL.
+
+## Run it locally
+Needs Node 24 and Docker.
 ```bash
 cp .env.example .env
 npm install
-npm run infra:up          # postgres + redis in Docker
-npm run dev               # server :4000, client :5173
+npm run infra:up          # Postgres and Redis
+npm run dev               # server on :4000, client on :5173
 ```
+The AI keys in `.env` are optional. Without them, chat moderation uses its word lists.
 
-## Scripts
 | Script | What it does |
 |---|---|
-| `npm run dev` | shared (watch) + server + client |
-| `npm test` | server tests (vitest + supertest); needs `infra:up`, uses its own `krikbuzz_test_*` databases |
-| `npm run load-test -w server -- <url> <seconds>` | 50 fans, 10 of them reconnecting; checks that nothing is missed and every delay is under 1 s |
-| `npm run typecheck` | type-check all packages |
-| `npm run db:generate` | generate a migration from `server/src/db/schema.ts` |
-| `npm run db:migrate` | apply migrations by hand (the server also applies them at startup) |
-# krikbuzz-live
+| `npm test` | Server tests. Needs `infra:up`; uses its own `krikbuzz_test_*` databases |
+| `npm run typecheck` | Type-checks all packages |
+| `npm run load-test -w server -- <url> <seconds>` | 50 fans, 10 of them reconnecting. Checks that nothing is missed and every delay is under 1 s |
+| `npm run db:generate` | Creates a migration from `server/src/db/schema.ts` |
+| `npm run db:migrate` | Applies migrations by hand. The server also applies them when it starts |
+
+## Engineering notes
+
+### Catching up without gaps
+A fan who reconnects sends the last `seq` they saw. Reading the missed balls takes a moment, and a new ball can arrive in the meantime. So the server:
+1. adds the fan to the match first and holds live balls back,
+2. sends every ball after `seq` from Postgres,
+3. sends the held balls, skipping any that were already sent.
+
+A ball is always saved before it is announced, so it is in step 2, step 3 or both, never in neither. Redis pub/sub can lose a message: if an instance sees a jump in `seq`, it loads the missing balls from Postgres. The browser waits a little longer after each failed attempt, with a random part, so fans don't all come back at the same moment.
+
+Measured on the live site on 24 December with 50 fans, 10 of them reconnecting: all 50 got every ball in order. The median delay was 61 ms and the slowest 734 ms.
+
+### Closing predictions on time
+Saving a prediction and bowling a ball both lock the same row in `matches`. A prediction therefore lands either before the first ball of the over or after it, and after means 409. One prediction per fan per over is a unique key in the database, so two requests at the same instant can't both get in. Points are written in the same transaction as the last ball of the over.
+
+### Numbers that never reset
+`seq` and `innings` keep climbing when a new match starts. One integer is then enough to say "everything after this", and a prediction from an earlier match can never clash with a new one.
+
+### One simulator, several servers
+Before each ball, a server must hold a lock in Redis that expires after 5 s. If the server that is bowling crashes, another takes over. The full match state is stored with each ball, so a restart continues where it stopped.
+
+### Fitting commentary into a free quota
+*Design, in progress. Today each ball carries a line built from a template.*
+
+Every ball needs its own line, and there is a ball every 2.5 s. Gemini's free tier gives each Flash-Lite model 15 requests a minute and 500 a day. Two models make 1,000 a day, of which 800 are set aside for commentary.
+
+An over is a little more than six deliveries. About 4% are wides or no-balls, which are bowled again, so 6 ÷ 0.96 ≈ 6.25. The rest is one formula:
+
+`time covered = requests × balls per request × 2.5 s`
+
+| Lines requested | Balls per request | Requests a minute | 800 requests last |
+|---|---|---|---|
+| One ball at a time | 1 | 24 | about 33 minutes |
+| One over at a time | 6.25 | 3.8 | about 3.5 hours |
+| Two overs at a time | 12.5 | 1.9 | about 7 hours |
+
+A real match would have to go ball by ball, because nobody knows what comes next. Here that breaks the per-minute limit of a single model and uses up the day in half an hour. Since the match is simulated, the next over can be worked out early on the server and its lines requested in one go. Each ball still gets its own line, checked against that ball only. If a line isn't ready, the template line goes out instead, so the feed never waits.
+
+### What breaks first at 100,000 fans
+Sending. One ball becomes 100,000 messages every 2.5 s, and each chat message multiplies the same way. The first step is more hub instances, which the Redis design already allows. Next is a mass reconnect, where everyone asks Postgres for missed balls at once. Keeping recent balls in Redis would take that load away. Chat would need to be sent in batches or sampled.
 
 ## API
 Errors are always `{ "error": "message" }`.
@@ -59,7 +135,7 @@ Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first,
 - Without `since`, only live balls are sent.
 - A bad `since` or missing `matchId` is refused with 400, an unknown match with 404.
 
-### Ball
+### Ball message
 ```json
 {
   "type": "ball", "matchId": "demo", "seq": 1042, "innings": 9, "over": 4, "legalBall": 3,
@@ -74,40 +150,29 @@ Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first,
 - `over` is 1-based. `legalBall` counts legal balls in the over so far.
 - `runs` is the total for the delivery, extras included. Wides and no-balls aren't legal balls.
 
-## Prediction rules
+## Rules
+
+### Prediction rules
 - `bucket` is `0-5`, `6-10` or `11+`: all runs in the over, extras included.
 - Any over that hasn't started is open, in the current or the next innings. An over starts with its first delivery, even a wide.
 - One prediction per fan per over, and it can't be changed.
 - Scored when the over ends: 10 for the right bucket, 3 for the one next to it on either side, otherwise 0.
 - If an innings ends mid-over, that over is scored as it stands. Predictions for overs never bowled become `void`.
 
-## Chat moderation
+### Chat moderation
 - Clear abuse (English and Hinglish) is blocked by a local word list. Everything else is judged by AI.
 - Three models are tried in order, with 1.5 s in total. If none answers, a stricter word list decides, so the chat keeps working.
 - The rate limit is a sliding window in Redis, shared by all server instances. Blocked messages count.
 - A sticker is a normal message with one of eight fixed texts (`shared/src/stickers.ts`), which the browser draws as a picture. These exact texts skip the AI check, but count towards the rate limit.
 
-## How the simulator works
-- The `demo` match loops forever: 20 overs a side, one ball every 2.5 s. Mumbai Indians play Kolkata Knight Riders, with players from their IPL 2027 squads.
-- **Only the names are real. Every result is made up**, and the site says so on every page.
-- Each ball and the new match state are saved in one transaction, then published on Redis. A restart resumes from the database.
-- With several server instances, a Redis lock picks the one that bowls. If it crashes, another takes over after about 5 s.
-
-## How realtime works
-- Each ball is saved to Postgres, then published on Redis. Every server instance passes it on to its own fans.
-- On connect, the server holds live balls, replays the missed ones from Postgres, then sends the held ones and skips duplicates by `seq`.
-- Redis pub/sub can lose a message. If an instance sees a jump in `seq`, it loads the missing balls from Postgres.
-- The browser reconnects by itself with its last `seq`, waiting a little longer (with a random part) after each failure.
-
-## Auth and roles
+### Auth and roles
 - Passwords are hashed with argon2id. Ten wrong passwords for one email from one address block that pair for 15 minutes.
 - `avatar` is one of `bat`, `trophy`, `lion`, `tiger`, `eagle`, `fire`, `lightning`, `crown`, or `null`. The picture shows next to the fan's name in the chat and on the leaderboard. Without one, the first letter of the name shows instead. The admin account always has `admin` (our own badge: a gold shield with the Krikbuzz ball). Signup refuses that value with a 400, so nobody can pretend to be the admin.
 - Everyone who signs up is a fan. The only admin is the account in `ADMIN_EMAIL` and `ADMIN_PASSWORD`, set up each time the server starts.
 - The role is read from the database on every request, not from the token.
 
-## User interface
-- Phones have tabs at the bottom, tablets two columns, desktops three. Checked from 320 px to 1920 px.
-- The browser works out the scorecard from the balls it receives, with the same code as the server.
+## Interface
+- Tabs at the bottom on phones, two columns on tablets, three on desktops. Checked from 320 px to 1920 px, in a light and a dark theme.
 - Fours, sixes and wickets are celebrated only when they were just bowled, never after a replay, and not when the device asks for reduced motion.
 - Screen readers hear wickets and ends of overs, not every ball.
 
