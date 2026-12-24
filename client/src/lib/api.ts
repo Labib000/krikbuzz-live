@@ -1,5 +1,6 @@
 import type {
   ApiError,
+  AskResponse,
   AuthResponse,
   Avatar,
   BallMessage,
@@ -81,6 +82,10 @@ export const sendChat = (id: string, text: string) =>
 /** Admin only. */
 export const deleteChat = (id: string, messageId: number) =>
   request<{ deleted: number }>(`/matches/${id}/chat/${messageId}`, { method: 'DELETE' })
+
+/** Needs no login. The answer comes only from the stored balls. */
+export const askMatch = (id: string, question: string, signal?: AbortSignal) =>
+  request<AskResponse>(`/matches/${id}/ask`, { method: 'POST', body: { question }, signal })
 
 /** Admin only: bowls extra balls right now. */
 export const simulate = (id: string, balls: number) =>

@@ -17,6 +17,8 @@ const LIVE_BATCH = 6
 const CHAT_SIZE = 100
 /** A ball comes every 2.5 s, so this much silence means the connection is dead. */
 const SILENCE_MS = 10_000
+/** A tab nobody has looked at for this long disconnects, so the server doesn't write commentary for it. */
+const HIDDEN_MS = 60_000
 const MAX_RETRY_MS = 10_000
 /** How long to wait before loading the leaderboard and chat again after a failure. */
 const LOAD_RETRY_MS = 5_000
@@ -61,10 +63,12 @@ export function useMatchSocket(matchId: string): LiveMatch {
     let connectedAt = 0
     let drawnAt = 0
     let connecting = false
+    let paused = false
+    let hiddenTimer: ReturnType<typeof setTimeout> | undefined
 
     async function connect() {
       // Coming back online can ask for a connection while one is already being made.
-      if (connecting || ws) return
+      if (connecting || ws || paused) return
       connecting = true
       try {
         if (lastSeq === null) {
@@ -79,6 +83,7 @@ export function useMatchSocket(matchId: string): LiveMatch {
       } finally {
         connecting = false
       }
+      if (paused || abort.signal.aborted) return
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
       const query = new URLSearchParams({ matchId, since: String(lastSeq) })
       const socket = new WebSocket(`${scheme}://${location.host}${WS_PATH}?${query}`)
@@ -166,6 +171,7 @@ export function useMatchSocket(matchId: string): LiveMatch {
       ws = null
       clearTimeout(silenceTimer)
       clearTimeout(retryTimer)
+      if (paused) return
       setState((old) => ({ ...old, status: 'reconnecting' }))
       const longest = Math.min(MAX_RETRY_MS, 500 * 2 ** failures)
       failures += 1
@@ -193,15 +199,33 @@ export function useMatchSocket(matchId: string): LiveMatch {
       else retry()
     }
 
+    /** Hidden for a while: disconnect. Visible again: reconnect with the last seq, so every missed ball still arrives. */
+    function onVisibility() {
+      clearTimeout(hiddenTimer)
+      if (document.hidden) {
+        hiddenTimer = setTimeout(() => {
+          paused = true
+          if (ws) dropSocket()
+          else clearTimeout(retryTimer)
+        }, HIDDEN_MS)
+      } else if (paused) {
+        paused = false
+        failures = 0
+        void connect()
+      }
+    }
+
+    document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('offline', dropSocket)
     window.addEventListener('online', onOnline)
     void connect()
 
     return () => {
       abort.abort()
+      document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('offline', dropSocket)
       window.removeEventListener('online', onOnline)
-      for (const timer of [retryTimer, silenceTimer, drawTimer, loadTimer]) clearTimeout(timer)
+      for (const timer of [hiddenTimer, retryTimer, silenceTimer, drawTimer, loadTimer]) clearTimeout(timer)
       const old = ws
       ws = null
       if (old) {

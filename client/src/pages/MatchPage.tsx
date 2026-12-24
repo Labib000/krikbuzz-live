@@ -1,7 +1,8 @@
 import type { ChatMessage } from '@krikbuzz/shared'
-import { CircleDot, ClipboardList, MessageCircle, Target } from 'lucide-react'
+import { CircleDot, CircleQuestionMark, ClipboardList, MessageCircle, Target } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { useAuth } from '@/auth/context'
+import { AskPanel } from '@/components/AskPanel'
 import { BallFeed } from '@/components/BallFeed'
 import { ChatPanel } from '@/components/ChatPanel'
 import { Crease } from '@/components/Crease'
@@ -31,9 +32,12 @@ export function MatchPage() {
   if (!match) return <Loading reconnecting={status === 'reconnecting'} />
 
   const feed = <BallFeed match={match} balls={balls} />
+  const ask = <AskPanel matchId={match.id} />
   const predict = (
     <div className="flex flex-col gap-4">
       <PredictPanel matchId={match.id} balls={balls} leaderboard={leaderboard} />
+      {/* Smaller screens have a tab for it. */}
+      {isDesktop && ask}
       {/* On desktop it stays in view next to the long scorecard. */}
       <div className="xl:sticky xl:top-[calc(var(--header-height)+4rem)]">
         <Leaderboard rows={leaderboard} failed={loadFailed} />
@@ -92,6 +96,7 @@ export function MatchPage() {
             sections={[
               { id: 'predict', label: 'Predict', icon: <Target />, content: predict },
               { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel, hasNews: hasUnread },
+              { id: 'ask', label: 'Ask', icon: <CircleQuestionMark />, content: ask },
               { id: 'scorecard', label: 'Scorecard', icon: <ClipboardList />, content: scorecard },
             ]}
           />
@@ -106,6 +111,7 @@ export function MatchPage() {
             { id: 'live', label: 'Live', icon: <CircleDot />, content: feed },
             { id: 'predict', label: 'Predict', icon: <Target />, content: predict },
             { id: 'chat', label: 'Chat', icon: <MessageCircle />, content: chatPanel, hasNews: hasUnread },
+            { id: 'ask', label: 'Ask', icon: <CircleQuestionMark />, content: ask },
             { id: 'scorecard', label: 'Scorecard', icon: <ClipboardList />, content: scorecard },
           ]}
         />
@@ -166,10 +172,8 @@ function SectionTabs({ sections, active, onChange, atBottom = false }: SectionTa
             value={id}
             // Not in onValueChange: tapping the open tab again should scroll too.
             onClick={() => scrollToSection(id)}
-            className={cn(
-              'h-12 text-muted-foreground data-[state=active]:bg-muted data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-muted data-[state=active]:[&_svg]:text-primary',
-              atBottom && 'h-14 flex-col gap-0.5 text-xs [&_svg:not([class*=size-])]:size-5',
-            )}
+            // The icon sits above its label: four labels with icons beside them don't fit on a small tablet.
+            className="h-14 flex-col gap-0.5 text-xs text-muted-foreground data-[state=active]:bg-muted data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-muted data-[state=active]:[&_svg]:text-primary [&_svg:not([class*=size-])]:size-5"
           >
             <span className="relative">
               {icon}

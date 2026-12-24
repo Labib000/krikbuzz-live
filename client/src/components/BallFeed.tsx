@@ -40,14 +40,14 @@ export function BallFeed({ match, balls }: { match: MatchDetail | null; balls: B
   if (balls.length === 0) {
     const loading = !match || match.lastSeq > 0
     return (
-      <Panel title="Ball by ball">
+      <Panel title="Ball-by-ball commentary">
         {loading ? <LoadingRows /> : <p className="text-muted-foreground">No balls yet. The first one is on its way.</p>}
       </Panel>
     )
   }
 
   return (
-    <Panel title="Ball by ball" className="relative" bodyClassName="p-0">
+    <Panel title="Ball-by-ball commentary" className="relative" bodyClassName="p-0">
       {waiting > 0 && (
         <Button
           className="absolute top-25 left-1/2 z-20 -translate-x-1/2 rounded-full"
@@ -155,6 +155,12 @@ function BallRow({ ball }: { ball: BallMessage }) {
       <span className="w-6 shrink-0 text-xs text-muted-foreground tabular-nums">{position}</span>
       <BallBadge ball={ball} />
       <p className={cn('min-w-0 flex-1 text-sm text-balance', isBig && 'text-base leading-snug font-semibold')}>{ball.commentary}</p>
+      {ball.commentarySource === 'ai' && (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          <span aria-hidden="true">AI</span>
+          <span className="sr-only">Written by AI</span>
+        </span>
+      )}
     </li>
   )
 }

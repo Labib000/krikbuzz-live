@@ -99,6 +99,9 @@
 @layer base {
   * {
     @apply border-border;
+    /* The browser's own bar is wide and grey. This one is thin, in our colours, with no visible track. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
   }
   html {
     /* Keeps focused items clear of the header and the slim score bar below it. */
