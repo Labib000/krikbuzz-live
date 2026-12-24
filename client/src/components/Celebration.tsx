@@ -164,8 +164,8 @@ function Crowd() {
   )
 }
 
-/** The way of a four, in % of the board's width. The rope is where the ball reaches the edge of the field. */
-const ROLL = { from: -8, rope: 85, to: 110, delay: 0.15, duration: 1.35 }
+/** The way of a four, in % of the board's width. At "rope" the ball touches the edge of the field. */
+const ROLL = { from: -8, rope: 81, to: 110, delay: 0.15, duration: 1.35 }
 /** What part of its way the ball has done when it gets to x. */
 const partOfRoll = (x: number) => (x - ROLL.from) / (ROLL.to - ROLL.from)
 /** The moment it gets there, in seconds. It rolls at an even speed. */
@@ -273,9 +273,12 @@ function Four() {
   )
 }
 
-/** The edge of the field: a twisted rope in the bottom right corner, with darker grass behind it. */
+/**
+ * The edge of the field: a twisted rope down the right side, with darker grass outside it.
+ * We look from inside the field, so it bends outwards, like ")". Bent the other way, the ball would seem to come in.
+ */
 function Rope() {
-  const curve = 'M104 58Q87 74 84 104'
+  const curve = 'M93 -4Q103 62 80 104'
   return (
     <m.svg
       viewBox="0 0 100 100"
@@ -285,7 +288,7 @@ function Rope() {
       animate={{ x: [0, 14, -5, 0] }}
       transition={{ delay: timeAt(ROLL.rope), duration: 0.45, ease: 'easeOut' }}
     >
-      <path d={`${curve}H110V58Z`} className="fill-current" fillOpacity="0.3" />
+      <path d={`${curve}H110V-4Z`} className="fill-current" fillOpacity="0.45" />
       <path d={curve} stroke="currentColor" strokeWidth="15" vectorEffect="non-scaling-stroke" />
       <path d={curve} stroke="#fff" strokeWidth="11" vectorEffect="non-scaling-stroke" />
       <path d={curve} stroke="currentColor" strokeOpacity="0.35" strokeWidth="11" strokeDasharray="3 9" vectorEffect="non-scaling-stroke" />

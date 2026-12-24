@@ -70,6 +70,7 @@ describe('signup', () => {
     ['a bad email', { ...newFan(), email: 'nope' }],
     ['a short password', { ...newFan(), password: '12345' }],
     ['an unknown avatar', { ...newFan(), avatar: 'dragon' }],
+    ['the avatar of the admin', { ...newFan(), avatar: 'admin' }],
     ['a blank name', { ...newFan(), name: '  ' }],
     ['a number as password', { ...newFan(), password: 123456 }],
   ])('answers 400 for %s', async (_name, body) => {
@@ -155,8 +156,11 @@ describe('seedAdmin', () => {
   it('moves the admin role when the env email changes', async () => {
     const next = { email: `new-${randomUUID()}@example.com`, password: 'next-pass' };
     await seedAdmin(db, next.email, next.password);
-    const admins = await db.select({ email: users.email }).from(users).where(eq(users.role, 'admin'));
-    expect(admins).toEqual([{ email: next.email }]);
+    const admins = await db.select({ email: users.email, avatar: users.avatar }).from(users).where(eq(users.role, 'admin'));
+    expect(admins).toEqual([{ email: next.email, avatar: 'admin' }]);
+    // The old admin is a fan again and loses the admin's avatar too.
+    const [old] = await db.select({ role: users.role, avatar: users.avatar }).from(users).where(eq(users.email, ADMIN.email));
+    expect(old).toEqual({ role: 'fan', avatar: null });
     await login(next).expect(200);
   });
 });

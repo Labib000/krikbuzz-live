@@ -118,7 +118,9 @@ export const TEAM_NAMES = ['Mumbai Indians', 'Kolkata Knight Riders'] as const;
 
 /** The pictures a fan can choose at signup. Each one is a file in client/public/images/avatars. */
 export const AVATARS = ['bat', 'trophy', 'lion', 'tiger', 'eagle', 'fire', 'lightning', 'crown'] as const;
-export type Avatar = (typeof AVATARS)[number];
+/** Only the admin account has this one. It isn't in AVATARS, so signup refuses it. */
+export const ADMIN_AVATAR = 'admin';
+export type Avatar = (typeof AVATARS)[number] | typeof ADMIN_AVATAR;
 
 /** What the API shows of a user. Never includes the password hash. */
 export interface PublicUser {
