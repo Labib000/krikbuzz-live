@@ -1,4 +1,4 @@
-import { AVATARS } from '@krikbuzz/shared'
+import { type AuthResponse, AVATARS, DEMO_FAN } from '@krikbuzz/shared'
 import { Check, CircleAlert, Eye, EyeOff, LoaderCircle, Lock, Mail, UserRound } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
@@ -149,7 +149,8 @@ function AuthForm({ mode, email, setEmail }: FormProps) {
   const startAtPassword = useLocation().state === 'start-at-password'
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [sending, setSending] = useState(false)
+  /** Which button is waiting for the server. */
+  const [sending, setSending] = useState<'form' | 'demo' | null>(null)
   /** Shown under their field. */
   const [problems, setProblems] = useState<Problems>({})
   /** Everything that isn't about one field. */
@@ -167,6 +168,24 @@ function AuthForm({ mode, email, setEmail }: FormProps) {
   /** While they correct it, the message goes away. */
   const clearProblem = (field: keyof Problems) => setProblems((old) => ({ ...old, [field]: undefined }))
 
+  function enter(session: AuthResponse) {
+    setSession(session)
+    toast.success(`Welcome${isSignup ? '' : ' back'}, ${session.user.name}`)
+  }
+
+  async function enterAsDemoFan() {
+    if (sending) return
+    setProblems({})
+    setError(null)
+    setSending('demo')
+    try {
+      enter(await login({ email: DEMO_FAN.email, password: DEMO_FAN.password }))
+    } catch (err) {
+      setSending(null)
+      setError(err instanceof Error ? err.message : 'Something went wrong')
+    }
+  }
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (sending) return
@@ -183,15 +202,14 @@ function AuthForm({ mode, email, setEmail }: FormProps) {
     const form = new FormData(formElement)
     const credentials = { email: String(form.get('email')), password: String(form.get('password')) }
     const avatar = AVATARS.find((name) => name === form.get('avatar')) ?? null
-    setSending(true)
+    setSending('form')
     try {
       const session = isSignup
         ? await signup({ ...credentials, name: String(form.get('name')), avatar })
         : await login(credentials)
-      setSession(session)
-      toast.success(`Welcome${isSignup ? '' : ' back'}, ${session.user.name}`)
+      enter(session)
     } catch (err) {
-      setSending(false)
+      setSending(null)
       const status = err instanceof RequestError ? err.status : 0
       const message = err instanceof Error ? err.message : 'Something went wrong'
       // The server names the field in a 400, for example "email: Enter a valid email address".
@@ -305,14 +323,34 @@ function AuthForm({ mode, email, setEmail }: FormProps) {
         type="submit"
         size="lg"
         // Not `disabled`: that would throw the keyboard focus off the button while we wait.
-        aria-disabled={sending}
+        aria-disabled={sending !== null}
         // Keeps the focus in the field. Leaving it could show a message that moves the button away from under the mouse.
         onMouseDown={(event) => event.preventDefault()}
         className="w-full aria-disabled:opacity-70"
       >
-        {sending && <LoaderCircle aria-hidden="true" className="animate-spin" />}
-        {sending ? 'One moment…' : isSignup ? 'Create account' : 'Log in'}
+        {sending === 'form' && <LoaderCircle aria-hidden="true" className="animate-spin" />}
+        {sending === 'form' ? 'One moment…' : isSignup ? 'Create account' : 'Log in'}
       </Button>
+      {!isSignup && (
+        <div className="grid gap-2 border-t pt-4 text-center">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            aria-disabled={sending !== null}
+            aria-describedby="demo-note"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={enterAsDemoFan}
+            className="w-full aria-disabled:opacity-70"
+          >
+            {sending === 'demo' && <LoaderCircle aria-hidden="true" className="animate-spin" />}
+            {sending === 'demo' ? 'One moment…' : 'Try the demo fan'}
+          </Button>
+          <p id="demo-note" className="text-xs text-balance text-muted-foreground">
+            Everyone shares this account, so someone may already have predicted the next over.
+          </p>
+        </div>
+      )}
     </form>
   )
 }

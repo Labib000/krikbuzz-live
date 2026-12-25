@@ -125,6 +125,14 @@ export const AVATARS = ['bat', 'trophy', 'lion', 'tiger', 'eagle', 'fire', 'ligh
 export const ADMIN_AVATAR = 'admin';
 export type Avatar = (typeof AVATARS)[number] | typeof ADMIN_AVATAR;
 
+/** The shared account behind "Try the demo fan". Public on purpose: it can do no more than any other fan. */
+export const DEMO_FAN = {
+  email: 'fan@example.com',
+  password: 'krikbuzz-fan-2026',
+  name: 'Demo Fan',
+  avatar: 'bat',
+} as const satisfies { email: string; password: string; name: string; avatar: Avatar };
+
 /** What the API shows of a user. Never includes the password hash. */
 export interface PublicUser {
   id: number;

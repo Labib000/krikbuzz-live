@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { DEMO_FAN } from '@krikbuzz/shared';
 import type { AuthResponse, BallMessage } from '@krikbuzz/shared';
 import { eq } from 'drizzle-orm';
 import jwt from 'jsonwebtoken';
@@ -6,6 +7,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { seedAdmin } from '../src/auth/seedAdmin.js';
+import { seedDemoFan } from '../src/auth/seedDemoFan.js';
 import { createDb } from '../src/db/client.js';
 import { matches, balls as ballsTable, users } from '../src/db/schema.js';
 import { createRedis } from '../src/lib/redis.js';
@@ -162,5 +164,34 @@ describe('seedAdmin', () => {
     const [old] = await db.select({ role: users.role, avatar: users.avatar }).from(users).where(eq(users.email, ADMIN.email));
     expect(old).toEqual({ role: 'fan', avatar: null });
     await login(next).expect(200);
+  });
+});
+
+describe('seedDemoFan', () => {
+  const demo = { email: DEMO_FAN.email, password: DEMO_FAN.password };
+  const isDemo = eq(users.email, DEMO_FAN.email);
+
+  it('creates a normal fan that anyone can log in with', async () => {
+    await seedDemoFan(db);
+    const res = await login(demo).expect(200);
+    expect(res.body.user).toMatchObject({ name: 'Demo Fan', role: 'fan', avatar: 'bat' });
+  });
+
+  it('repairs the account at the next start and never makes a second one', async () => {
+    await db.update(users).set({ name: 'Rude name', avatar: null, passwordHash: 'x', chatBannedAt: new Date() }).where(isDemo);
+    await seedDemoFan(db);
+    const rows = await db.select().from(users).where(isDemo);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ name: 'Demo Fan', avatar: 'bat', chatBannedAt: null });
+    await login(demo).expect(200);
+  });
+
+  it('never gives its public password to an admin with the same email', async () => {
+    await seedAdmin(db, DEMO_FAN.email, 'private-admin-pass');
+    await seedDemoFan(db);
+    await login(demo).expect(401);
+    const [admin] = await db.select({ role: users.role, name: users.name }).from(users).where(isDemo);
+    expect(admin?.role).toBe('admin');
+    await seedAdmin(db, ADMIN.email, ADMIN.password);
   });
 });
