@@ -63,6 +63,7 @@ The AI keys in `.env` are optional. Without them, chat moderation uses its word 
 | `npm test` | Server tests. Needs `infra:up`; uses its own `krikbuzz_test_*` databases |
 | `npm run typecheck` | Type-checks all packages |
 | `npm run load-test -w server -- <url> <seconds>` | 50 fans, 10 of them reconnecting. Checks that nothing is missed and every delay is under 1 s |
+| `npm run load` | A match day in k6 with up to 5,000 fans. See [Load tests](#load-tests) |
 | `npm run two-servers -w server` | Runs two real servers, stops one and crashes one. See [One simulator, several servers](#one-simulator-several-servers). Needs `infra:up`; uses its own database and Redis |
 | `npm run try-ai -w server` | Asks the real AI eight sample questions about your local match, to judge the prompt. Add `-- commentary` for five overs of commentary or `-- summary` for three innings summaries. Uses the daily quota |
 | `npm run monitor:up`, `monitor:down` | Starts and stops Prometheus and Grafana. See [Monitoring](#monitoring) |
@@ -141,7 +142,7 @@ After each ball, the server asks whether the innings before the current one has 
 The summary and each highlight name the facts they used and are checked against those alone. A highlight that fails is replaced by one from code (top scorer, best bowler, most expensive over), so there are always three.
 
 ### What breaks first at 100,000 fans
-Sending. One ball becomes 100,000 messages every 2.5 s, and each chat message multiplies the same way. The first step is more hub instances, which the Redis design already allows. Next is a mass reconnect, where everyone asks Postgres for missed balls at once. Keeping recent balls in Redis would take that load away. Chat would need to be sent in batches or sampled.
+Sending. One ball becomes 100,000 messages every 2.5 s, and each chat message multiplies the same way. The first step is more hub instances, which the Redis design already allows. Next is a mass reconnect, where everyone asks Postgres for missed balls at once. Keeping recent balls in Redis would take that load away. Chat would need to be sent in batches or sampled. [Load tests](#load-tests) shows what gave way first in a test.
 
 ## Monitoring
 For local use, with the server running:
@@ -154,6 +155,25 @@ npm run monitor:up        # the first time, this downloads about 1 GB
 The server counts in `server/src/lib/metrics.ts` and shows the numbers on a port of its own, `METRICS_PORT`. Without that variable the port doesn't exist, and the live site doesn't set it. All three ports are open to this computer only. Routes are stored as patterns such as `/api/matches/:id/chat`, and nothing about a fan is recorded.
 
 This needs Docker Desktop. With plain Docker Engine on Linux, containers can't reach a port that is open to this computer only.
+
+## Load tests
+Two tools, for two questions:
+- **Does every fan get every ball?** `npm run load-test -w server`, our own script: 50 fans, 10 of them losing the connection.
+- **How many fans can it take?** `npm run load`, written for [k6](https://k6.io) in `load/match.js`. Fans watch over the WebSocket, and one in ten also predicts, chats and asks questions. Choose a test with `-- -e TEST=stress`. It creates accounts and chat messages, so don't point it at a database you want to keep.
+
+The limits were set before testing: 99% of balls within 1 s, no missing ball, under 1% unexpected errors, 95% of API answers within 500 ms.
+
+| Test | Fans | 99% of balls within | 95% of API answers within | Result |
+|---|---|---|---|---|
+| Average | 50 for 1 min | 30 ms | 36 ms | Pass |
+| Stress | up to 1,000 in 2 min | 39 ms | 141 ms | Pass |
+| Spike | 1,000 within 5 s | 52 ms | 198 ms | Pass |
+| Soak | 200 for 10 min | 33 ms | 56 ms | Pass, memory went from 311 to 315 MB |
+| Breakpoint | more and more, up to 5,000 | 76 ms | 510 ms | Limit reached at about 3,500 fans |
+
+No ball was missing in any of them. **What gave way first was saving predictions:** about 350 fans predicted in the same instant after an over, most likely queueing for the 10 database connections. The balls still arrived on time.
+
+Measured on 25 Dec on one laptop (12 cores), with one server, the database and the fans all on it, and about 100,000 balls stored. So the numbers show where the weak spot is, not what the live site can carry.
 
 ## API
 Errors are always `{ "error": "message" }`.
