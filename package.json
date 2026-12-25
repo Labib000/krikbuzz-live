@@ -12,6 +12,7 @@
     "infra:down": "docker compose down",
     "monitor:up": "docker compose -f monitoring/docker-compose.yml up -d --wait",
     "monitor:down": "docker compose -f monitoring/docker-compose.yml down",
+    "load": "docker run --rm -i --add-host=host.docker.internal:host-gateway -v ./load:/load:ro grafana/k6:2.4.0 run -e BASE_URL=http://host.docker.internal:4000 /load/match.js",
     "db:generate": "npm run db:generate -w server",
     "db:migrate": "npm run db:migrate -w server"
   },
