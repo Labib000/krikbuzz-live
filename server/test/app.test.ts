@@ -1,12 +1,14 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createDb } from '../src/db/client.js';
 import { createRedis } from '../src/lib/redis.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-db.js';
+import { errorForLog } from '../src/lib/logger.js';
 import { noAi } from './fake-llm.js';
 
 const { db } = createDb(TEST_DATABASE_URL);
@@ -66,5 +68,22 @@ describe('errors', () => {
     const res = await request(app).post('/api/x').set('Content-Type', 'application/json').send('{bad');
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: 'Bad request' });
+  });
+
+  // Postgres refuses this character. Before, that was a 500.
+  it('answers a NUL character with 400', async () => {
+    const address = await request(app).get('/api/matches/a%00b');
+    const name = await request(app)
+      .post('/api/auth/signup')
+      .send({ email: 'nul@example.com', password: 'secret1', name: 'a\u0000b' });
+    expect([address.status, name.status]).toEqual([400, 400]);
+    expect(name.body).toEqual({ error: 'Bad request' });
+  });
+
+  it('keeps the values of a failed query out of the log', async () => {
+    const failed: unknown = await db.execute(sql`select ${'fan@example.com'}::text, 1 / 0`).catch((err: unknown) => err);
+    const logged = JSON.stringify(errorForLog(failed as Error));
+    expect(logged).toContain('division by zero');
+    expect(logged).not.toContain('fan@example.com');
   });
 });

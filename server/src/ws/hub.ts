@@ -86,7 +86,8 @@ export class MatchHub {
     const matchId = url.searchParams.get('matchId');
     const sinceText = url.searchParams.get('since');
     const since = sinceText === null ? null : sinceSchema.safeParse(sinceText);
-    if (!matchId || since?.success === false) return refuse(socket, 400);
+    // Postgres can't search for a text with a NUL character.
+    if (!matchId || matchId.includes('\0') || since?.success === false) return refuse(socket, 400);
 
     const [match] = await this.db.select({ lastSeq: matches.lastSeq }).from(matches).where(eq(matches.id, matchId));
     if (!match) return refuse(socket, 404);

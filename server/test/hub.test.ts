@@ -163,6 +163,7 @@ describe('bad requests', () => {
     ['/ws?matchId=nope&since=0', 404],
     ['/ws?matchId=nope&since=abc', 400],
     ['/ws?matchId=nope&since=-1', 400],
+    ['/ws?matchId=a%00b', 400],
     ['/other?matchId=nope', 404],
   ])('%s is refused with %i', async (path, status) => {
     const ws = new WebSocket(one.url + path);
