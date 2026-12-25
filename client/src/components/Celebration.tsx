@@ -1,43 +1,69 @@
 import type { BallMessage, Wicket as WicketInfo } from '@krikbuzz/shared'
 import { useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { cn } from '@/lib/utils'
 
 /** A ball comes every 2.5 s, so this leaves half a second to read the new score. */
 const SECONDS = 2
 
-type Kind = 'six' | 'four' | 'wicket'
+/** Biggest first. */
+const KINDS = ['wicket', 'six', 'four'] as const
+type Kind = (typeof KINDS)[number]
 
-function celebrationFor(ball: BallMessage | null): Kind | null {
-  if (ball?.wicket) return 'wicket'
-  if (ball?.batRuns === 6) return 'six'
-  if (ball?.batRuns === 4) return 'four'
+function kindOf(ball: BallMessage): Kind | null {
+  if (ball.wicket) return 'wicket'
+  if (ball.batRuns === 6) return 'six'
+  if (ball.batRuns === 4) return 'four'
+  return null
+}
+
+interface Moment {
+  ball: BallMessage
+  kind: Kind
+}
+
+/** The biggest moment among these balls. If two are equally big, the newer one. */
+function biggestMoment(balls: BallMessage[]): Moment | null {
+  for (const kind of KINDS) {
+    const ball = balls.findLast((ball) => kindOf(ball) === kind)
+    if (ball) return { ball, kind }
+  }
   return null
 }
 
 /**
  * A short show over the scoreboard for a four, six or wicket that was just bowled.
+ * Balls can come close together, after a slow connection or when the admin bowls extra ones. A running show then
+ * goes on, unless something at least as big happens: a wicket ends a six at once, a normal ball doesn't.
  * It is only decoration, so screen readers don't see it: ScoreAnnouncer speaks instead.
  */
-export function Celebration({ ball }: { ball: BallMessage | null }) {
+export function Celebration({ balls }: { balls: BallMessage[] }) {
   const reducedMotion = useReducedMotion()
-  const kind = celebrationFor(ball)
-  if (!ball || !kind || reducedMotion) return null
-  // The key starts a new show for each ball. When the next ball comes, the old show is removed at once.
-  return <Show key={ball.seq} kind={kind} wicket={ball.wicket} />
+  const [seen, setSeen] = useState(balls)
+  const [moment, setMoment] = useState<Moment | null>(null)
+  // Set while drawing, not in an effect, so the new score never flashes before the show. React draws again at once.
+  if (balls !== seen) {
+    setSeen(balls)
+    const next = biggestMoment(balls)
+    if (next && (!moment || KINDS.indexOf(next.kind) <= KINDS.indexOf(moment.kind))) setMoment(next)
+  }
+  if (!moment) return null
+  // The key starts a new show for each ball.
+  return <Show key={moment.ball.seq} {...moment} still={reducedMotion ?? false} onEnd={() => setMoment(null)} />
 }
 
-function Show({ kind, wicket }: { kind: Kind; wicket: WicketInfo | null }) {
+function Show({ ball: { wicket }, kind, still, onEnd }: Moment & { still: boolean; onEnd: () => void }) {
   // In a hidden tab nobody is looking, and the show must not wait there for them.
-  const [visible, setVisible] = useState(() => !document.hidden)
+  const [visible] = useState(() => !document.hidden)
+  const end = useEffectEvent(onEnd)
 
   useEffect(() => {
-    const timer = setTimeout(() => setVisible(false), SECONDS * 1000)
+    const timer = setTimeout(end, SECONDS * 1000)
     return () => clearTimeout(timer)
   }, [])
 
-  if (!visible) return null
+  if (!visible || still) return null
   return (
     <m.div
       aria-hidden="true"

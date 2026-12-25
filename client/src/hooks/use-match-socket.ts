@@ -37,8 +37,8 @@ export interface LiveMatch {
   match: MatchDetail | null
   /** The current match and a few balls before it, oldest first. */
   balls: BallMessage[]
-  /** The newest ball, if it was just bowled. Null after a replay, so old balls are never celebrated. */
-  liveBall: BallMessage | null
+  /** The balls that just came in, usually one. Empty after a replay, so old balls are never celebrated. */
+  liveBalls: BallMessage[]
   /** Null until it has loaded. */
   leaderboard: LeaderboardRow[] | null
   /** Oldest first. Null until it has loaded. */
@@ -57,7 +57,7 @@ export interface LiveMatch {
 const EMPTY: LiveMatch = {
   match: null,
   balls: [],
-  liveBall: null,
+  liveBalls: [],
   leaderboard: null,
   chat: null,
   summary: undefined,
@@ -212,7 +212,7 @@ export function useMatchSocket(matchId: string): LiveMatch {
       setState((old) => ({
         ...old,
         balls: currentMatchBalls([...old.balls, ...added]),
-        liveBall: isLive ? (added.at(-1) ?? null) : null,
+        liveBalls: isLive ? added : EMPTY.liveBalls,
       }))
     }
 

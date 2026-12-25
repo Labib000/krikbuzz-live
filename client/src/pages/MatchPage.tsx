@@ -24,7 +24,7 @@ import { offlineText } from '@/lib/saved-match'
 import { cn } from '@/lib/utils'
 
 export function MatchPage() {
-  const { match, balls, liveBall, leaderboard, chat, summary, newSummaryOf, loadFailed, fromSaved, status } = useMatchSocket('demo')
+  const { match, balls, liveBalls, leaderboard, chat, summary, newSummaryOf, loadFailed, fromSaved, status } = useMatchSocket('demo')
   const { user, loading } = useAuth()
   const isTablet = useMediaQuery('(min-width: 48rem)')
   const isDesktop = useMediaQuery('(min-width: 80rem)')
@@ -97,7 +97,7 @@ export function MatchPage() {
       {status === 'offline' && <OfflineNote lastBall={balls.at(-1)} />}
 
       <div className={cn('mb-4 grid gap-4', showWelcome && 'xl:grid-cols-[minmax(0,1fr)_22rem]')}>
-        <Scoreboard match={match} balls={balls} liveBall={liveBall} status={status}>
+        <Scoreboard match={match} balls={balls} liveBalls={liveBalls} status={status}>
           <Crease match={match} balls={balls} />
         </Scoreboard>
         {showWelcome && <Welcome />}

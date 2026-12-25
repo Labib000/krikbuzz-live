@@ -1,13 +1,34 @@
 import type { BallMessage, MatchDetail } from '@krikbuzz/shared'
+import { useEffect, useState } from 'react'
 import { endsInnings, situation, teamBatting } from '@/lib/cricket'
 
+/** Long enough for a screen reader to notice. After that the text would only be old news. */
+const KEEP_MS = 5000
+
 /** Tells screen readers about wickets and the end of each over. Every ball would be far too much. */
-export function ScoreAnnouncer({ ball, match }: { ball: BallMessage | null; match: MatchDetail }) {
+export function ScoreAnnouncer({ balls, match }: { balls: BallMessage[]; match: MatchDetail }) {
+  const [seen, setSeen] = useState(balls)
+  // Added one by one and not replaced, so a ball right after a wicket doesn't take the wicket away.
+  const [news, setNews] = useState<{ seq: number; text: string }[]>([])
+  if (balls !== seen) {
+    setSeen(balls)
+    const added = balls.map((ball) => ({ seq: ball.seq, text: announcement(ball, match) })).filter(({ text }) => text)
+    if (added.length > 0) setNews([...news, ...added])
+  }
+
+  useEffect(() => {
+    if (news.length === 0) return
+    const timer = setTimeout(() => setNews([]), KEEP_MS)
+    return () => clearTimeout(timer)
+  }, [news])
+
   return (
     // Always on the page: screen readers only announce changes inside a region they already know.
-    <p aria-live="polite" className="sr-only">
-      {ball && announcement(ball, match)}
-    </p>
+    <div aria-live="polite" className="sr-only">
+      {news.map(({ seq, text }) => (
+        <p key={seq}>{text}</p>
+      ))}
+    </div>
   )
 }
 

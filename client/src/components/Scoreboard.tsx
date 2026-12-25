@@ -13,12 +13,12 @@ import { teamInfo } from '@/lib/teams'
 interface Props {
   match: MatchDetail
   balls: BallMessage[]
-  liveBall: BallMessage | null
+  liveBalls: BallMessage[]
   status: ConnectionStatus
   children: ReactNode
 }
 
-export function Scoreboard({ match, balls, liveBall, status, children }: Props) {
+export function Scoreboard({ match, balls, liveBalls, status, children }: Props) {
   // Every ball carries the score after it, so the newest ball is always the current score.
   const lastBall = balls.at(-1)
   const score = lastBall?.score ?? match.score
@@ -84,8 +84,8 @@ export function Scoreboard({ match, balls, liveBall, status, children }: Props) 
           </div>
         </div>
       </div>
-      <Celebration ball={liveBall} />
-      <ScoreAnnouncer ball={liveBall} match={match} />
+      <Celebration balls={liveBalls} />
+      <ScoreAnnouncer balls={liveBalls} match={match} />
     </section>
   )
 }
