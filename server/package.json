@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "load-test": "tsx scripts/load-test.ts",
+    "two-servers": "tsx scripts/two-servers.ts",
     "try-ai": "tsx --env-file-if-exists=../.env scripts/try-ai.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

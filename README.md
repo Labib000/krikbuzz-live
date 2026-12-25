@@ -62,6 +62,7 @@ The AI keys in `.env` are optional. Without them, chat moderation uses its word 
 | `npm test` | Server tests. Needs `infra:up`; uses its own `krikbuzz_test_*` databases |
 | `npm run typecheck` | Type-checks all packages |
 | `npm run load-test -w server -- <url> <seconds>` | 50 fans, 10 of them reconnecting. Checks that nothing is missed and every delay is under 1 s |
+| `npm run two-servers -w server` | Runs two real servers, stops one and crashes one. See [One simulator, several servers](#one-simulator-several-servers). Needs `infra:up`; uses its own database and Redis |
 | `npm run try-ai -w server` | Asks the real AI eight sample questions about your local match, to judge the prompt. Add `-- commentary` for five overs of commentary or `-- summary` for three innings summaries. Uses the daily quota |
 | `npm run db:generate` | Creates a migration from `server/src/db/schema.ts` |
 | `npm run db:migrate` | Applies migrations by hand. The server also applies them when it starts |
@@ -86,6 +87,20 @@ Saving a prediction and bowling a ball both lock the same row in `matches`. A pr
 
 ### One simulator, several servers
 Before each ball, a server must hold a lock in Redis that expires after 5 s. If the server that is bowling crashes, another takes over. The full match state is stored with each ball, so a restart continues where it stopped.
+
+`npm run two-servers -w server` tests this with two real server processes that share one Postgres and one Redis, and 25 fans on each. Measured on one computer on 25 December, the same in three runs:
+
+| What happens | Result |
+|---|---|
+| Both servers start at once on an empty database | One bowls, the other waits |
+| Login, chat and predictions across both servers | A login from one works on the other. A chat message reaches all 50 fans. The same prediction sent to both gives one 201 and one 409 |
+| The bowling server is stopped, as in a deploy | The other takes over at once: 1.6 s between two balls |
+| The bowling server crashes | The other takes over when the lock expires: 5.3 s between two balls |
+| All balls, for fans who had to switch servers too | 50 of 50 fans got every ball once and in order, the slowest live ball after 21 ms |
+
+After a crash the pause is longer than the usual 2.5 s, because the lock has to expire first. A shorter lock could expire during a slow moment, and the servers would swap for no reason. No ball is lost either way.
+
+The live site runs one server, to keep the cost down.
 
 ### Answers that can't invent a number
 The model never sees the database and never does arithmetic.

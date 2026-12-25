@@ -18,6 +18,8 @@ export class Simulator {
   private readonly lock: LeaderLock;
   private readonly stopSignal = new AbortController();
   private loop: Promise<void> | undefined;
+  /** Undefined until the first check, so every server logs once at startup which role it has. */
+  private isBowling: boolean | undefined;
 
   constructor(
     private readonly db: Db,
@@ -47,7 +49,9 @@ export class Simulator {
     while (!this.stopSignal.signal.aborted) {
       let wait = STANDBY_CHECK_MS;
       try {
-        if (await this.lock.hold()) {
+        const isLeader = await this.lock.hold();
+        this.logChange(isLeader);
+        if (isLeader) {
           const ball = await playBall(this.db, this.redis, this.matchId, this.commentator);
           // Not awaited: the AI works while the match goes on. Neither of these ever throws.
           void this.commentator?.prepare();
@@ -66,5 +70,12 @@ export class Simulator {
       // stop() cancels the wait, which makes sleep() reject; the loop condition then ends the loop.
       await sleep(wait, undefined, { signal: this.stopSignal.signal }).catch(() => {});
     }
+  }
+
+  /** Only logs when the role changes, not on every ball. */
+  private logChange(isLeader: boolean) {
+    if (isLeader === this.isBowling) return;
+    this.isBowling = isLeader;
+    logger.info({ matchId: this.matchId }, isLeader ? 'this server is bowling now' : 'another server is bowling now');
   }
 }
