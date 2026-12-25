@@ -27,6 +27,8 @@ export const users = pgTable(
     role: text('role').$type<Role>().notNull().default('fan'),
     /** Null if none was chosen. The signup route checks it, so a new picture needs no migration. */
     avatar: text('avatar').$type<Avatar>(),
+    /** Since when this person can't post in the chat. Null: they can. */
+    chatBannedAt: timestamp('chat_banned_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

@@ -48,7 +48,7 @@ export function CreditsPage() {
 
       <section aria-labelledby="other">
         <h2 id="other" className="font-display text-lg font-semibold">
-          Other pictures and fonts
+          Other pictures, icons and fonts
         </h2>
         <ul className="mt-2 grid gap-1 text-sm text-muted-foreground">
           <li>Stadium: Zoshua Colah on Unsplash. Cropped, colours changed, advertising removed.</li>
@@ -59,6 +59,17 @@ export function CreditsPage() {
               Fluent Emoji
             </a>{' '}
             by Microsoft, under the MIT License. We added the words on the stickers.
+          </li>
+          <li>
+            Icons in the admin area:{' '}
+            <a href="https://fontawesome.com" className={link}>
+              Font Awesome Free
+            </a>
+            , under{' '}
+            <a href="https://creativecommons.org/licenses/by/4.0/" className={link}>
+              CC BY 4.0
+            </a>
+            .
           </li>
           <li>Fonts: Poppins and Open Sans, under the SIL Open Font License.</li>
         </ul>

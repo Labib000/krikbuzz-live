@@ -8,6 +8,7 @@ import { seedAdmin } from '../src/auth/seedAdmin.js';
 import { CHAT_LIMIT, takeChatSlot } from '../src/chat/rateLimit.js';
 import { isAbusive, isDoubtful } from '../src/chat/wordList.js';
 import { createDb } from '../src/db/client.js';
+import { chatMessages } from '../src/db/schema.js';
 import { createRedis } from '../src/lib/redis.js';
 import { ensureMatch } from '../src/sim/bowlNext.js';
 import { matchChannel } from '../src/sim/publish.js';
@@ -49,6 +50,26 @@ const send = (token: string, text: unknown, on = app, id = matchId) =>
 const history = async () => (await request(app).get(`/api/matches/${matchId}/chat`).expect(200)).body.messages as ChatMessage[];
 /** Makes a text new, so there is no remembered verdict. A plain UUID can contain "bc", which is a swear word on our list. */
 const unique = () => randomUUID().replace(/[^2689]/g, 'x');
+
+describe('older messages', () => {
+  it('come 50 at a time, without gaps or doubles, oldest first', async () => {
+    const { user } = await newFan();
+    const id = `test-${randomUUID()}`;
+    await ensureMatch(db, id);
+    await db.insert(chatMessages).values(Array.from({ length: 120 }, (_, n) => ({ matchId: id, userId: user.id, text: `m${n}` })));
+    const get = async (query = '') => (await request(app).get(`/api/matches/${id}/chat${query}`).expect(200)).body.messages as ChatMessage[];
+    const latest = await get();
+    const middle = await get(`?before=${latest[0]!.id}`);
+    const first = await get(`?before=${middle[0]!.id}`);
+    expect([latest.length, middle.length, first.length]).toEqual([50, 50, 20]);
+    expect([...first, ...middle, ...latest].map(({ text }) => text)).toEqual(Array.from({ length: 120 }, (_, n) => `m${n}`));
+    expect(await get(`?before=${first[0]!.id}`)).toEqual([]);
+  });
+
+  it.each(['0', '-1', 'abc', '1.5', '99999999999'])('before=%s is a bad request', async (before) => {
+    await request(app).get(`/api/matches/${matchId}/chat`).query({ before }).expect(400);
+  });
+});
 
 describe('sending', () => {
   it('stores the message, returns it and sends it to everyone', async () => {

@@ -3,6 +3,7 @@ import { Router } from 'express';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import type { Llm } from '../ai/llm.js';
+import { isChatBanned } from '../admin/users.js';
 import { deleteMessage, recentMessages, saveMessage } from '../chat/messages.js';
 import { isAllowed } from '../chat/moderate.js';
 import { takeChatSlot } from '../chat/rateLimit.js';
@@ -17,6 +18,7 @@ const messageSchema = z.object({
   text: z.string().trim().min(1, 'Write a message').max(CHAT_MAX_LENGTH, `Use at most ${CHAT_MAX_LENGTH} characters`),
 });
 const idSchema = z.coerce.number().int().min(1).max(2_147_483_647);
+const historySchema = z.object({ before: idSchema.optional() });
 
 export function createChatRouter(db: Db, redis: Redis, jwtSecret: string, llm: Llm) {
   const router = Router();
@@ -24,13 +26,16 @@ export function createChatRouter(db: Db, redis: Redis, jwtSecret: string, llm: L
 
   router.get('/:id/chat', async (req, res) => {
     const match = await getMatch(db, req.params.id);
-    res.json({ messages: await recentMessages(db, match.id) });
+    const { before } = parseBody(historySchema, req.query);
+    res.json({ messages: await recentMessages(db, match.id, before) });
   });
 
   router.post('/:id/chat', auth, async (req, res) => {
     const { text } = parseBody(messageSchema, req.body);
     const match = await getMatch(db, String(req.params.id));
     const user = currentUser(res);
+
+    if (await isChatBanned(db, user.id)) throw new HttpError(403, 'You can’t post in the chat');
 
     // Before moderation, so spam can't use up the AI quota. Messages that get blocked count too.
     const waitMs = await takeChatSlot(redis, user.id);

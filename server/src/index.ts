@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { DAILY_CALLS } from './ai/budget.js';
+import { DAILY_CALLS, type DailyCalls } from './ai/budget.js';
 import { Commentator } from './ai/commentator.js';
 import { HttpLlm } from './ai/llm.js';
 import { Summariser } from './ai/summary.js';
@@ -24,13 +24,14 @@ if (!config.GEMINI_API_KEY || !config.GROQ_API_KEY) logger.warn('an AI key is mi
 
 // Your computer and the live site share one free quota, so development only gets a small part.
 const isLive = config.NODE_ENV === 'production';
-const dailyCalls = config.COMMENTARY_DAILY_CALLS ?? (isLive ? DAILY_CALLS.commentary : 20);
-const commentator = new Commentator(db, redis, llm, 'demo', dailyCalls);
-const summariser = new Summariser(db, redis, llm, 'demo', isLive ? DAILY_CALLS.summary : 5);
+const dailyCalls: DailyCalls = isLive ? { ...DAILY_CALLS } : { ...DAILY_CALLS, commentary: 20, summary: 5 };
+if (config.COMMENTARY_DAILY_CALLS !== undefined) dailyCalls.commentary = config.COMMENTARY_DAILY_CALLS;
+const commentator = new Commentator(db, redis, llm, 'demo', dailyCalls.commentary);
+const summariser = new Summariser(db, redis, llm, 'demo', dailyCalls.summary);
 const simulator = new Simulator(db, redis, 'demo', undefined, commentator, summariser);
 await simulator.start();
 
-const server = createServer(createApp({ db, redis, jwtSecret: config.JWT_SECRET, llm, commentator }));
+const server = createServer(createApp({ db, redis, jwtSecret: config.JWT_SECRET, llm, commentator, dailyCalls }));
 // Railway's proxy reuses its connections to us and drops them after 60 s without a request. Node's default is
 // only 5 s, so a request could arrive on a connection we are just closing, and the fan would get a 502.
 server.keepAliveTimeout = 65_000;

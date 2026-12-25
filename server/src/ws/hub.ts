@@ -12,7 +12,7 @@ import { logger } from '../lib/logger.js';
 import { ballDelay, ballsReplayed, fansConnected } from '../lib/metrics.js';
 import { sinceSchema } from '../routes/matches.js';
 import { matchChannel } from '../sim/publish.js';
-import { REPORT_MS, reportFans } from './fans.js';
+import { rememberFans, REPORT_MS, reportFans } from './fans.js';
 
 const HEARTBEAT_MS = 25_000;
 /** A fan this many unsent bytes behind is too slow. We drop them; they reconnect with `since`. */
@@ -144,7 +144,9 @@ export class MatchHub {
   /** Tells the other instances how many fans we have, so nobody pays for AI lines that no one reads. */
   private reportCount(matchId: string) {
     const count = this.rooms.get(matchId)?.clients.size ?? 0;
-    reportFans(this.redis, matchId, this.instanceId, count).catch((err: unknown) => logger.warn({ err }, 'could not report fans'));
+    reportFans(this.redis, matchId, this.instanceId, count)
+      .then(() => rememberFans(this.redis, matchId))
+      .catch((err: unknown) => logger.warn({ err }, 'could not report fans'));
   }
 
   private onRedisMessage(channel: string, text: string) {

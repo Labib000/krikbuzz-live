@@ -29,7 +29,8 @@ function serviceWorker(): Plugin {
     apply: 'build',
     generateBundle(_options, bundle) {
       // All our code and styles, but only the Latin fonts: the page has no text in other alphabets.
-      const built = Object.keys(bundle).filter((file) => /\.(js|css)$|-latin-(wght|\d+)-\w+-[\w-]+\.woff2$/.test(file))
+      // The admin area is left out too: it needs the internet, and fans never open it.
+      const built = Object.keys(bundle).filter((file) => !file.includes('/AdminApp-') && /\.(js|css)$|-latin-(wght|\d+)-\w+-[\w-]+\.woff2$/.test(file))
       const files = ['/', ...built.map((file) => `/${file}`), ...offlineImages()]
       const lists = `const CACHE = 'krikbuzz-${Date.now()}'\nconst FILES = ${JSON.stringify(files, null, 2)}\n\n`
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: lists + readFileSync(pathTo('./sw.js'), 'utf8') })

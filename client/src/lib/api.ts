@@ -1,9 +1,14 @@
 import type {
+  AdminCharts,
+  AdminStatus,
+  AdminUserDetail,
+  AdminUserPage,
   ApiError,
   AskResponse,
   AuthResponse,
   Avatar,
   BallMessage,
+  ChartRange,
   Bucket,
   ChatMessage,
   InningsSummary,
@@ -11,6 +16,8 @@ import type {
   MatchDetail,
   Prediction,
   PublicUser,
+  UserChanges,
+  UserFilter,
   Votes,
 } from '@krikbuzz/shared'
 
@@ -78,6 +85,9 @@ export const getVotes = async (id: string, { innings, over }: { innings: number;
 
 export const getChat = async (id: string, signal?: AbortSignal) =>
   (await request<{ messages: ChatMessage[] }>(`/matches/${id}/chat`, { signal })).messages
+/** The messages just before this one, oldest first. */
+export const getOlderChat = async (id: string, before: number) =>
+  (await request<{ messages: ChatMessage[] }>(`/matches/${id}/chat?before=${before}`)).messages
 export const sendChat = (id: string, text: string) =>
   request<{ message: ChatMessage }>(`/matches/${id}/chat`, { method: 'POST', body: { text } })
 /** Admin only. */
@@ -95,3 +105,15 @@ export const askMatch = (id: string, question: string, signal?: AbortSignal) =>
 /** Admin only: bowls extra balls right now. */
 export const simulate = (id: string, balls: number) =>
   request<{ balls: BallMessage[] }>(`/matches/${id}/simulate`, { method: 'POST', body: { balls } })
+
+/** Admin only, like everything below. */
+export const getStatus = (signal?: AbortSignal) => request<AdminStatus>('/admin/status', { signal })
+/** `offset`: how many minutes this computer's clock is ahead of UTC, so that a day starts at midnight here. */
+export const getCharts = (range: ChartRange, signal?: AbortSignal) =>
+  request<AdminCharts>(`/admin/charts?range=${range}&offset=${-new Date().getTimezoneOffset()}`, { signal })
+export const getUsers = (query: { search: string; filter: UserFilter; page: number }, signal?: AbortSignal) =>
+  request<AdminUserPage>(`/admin/users?${new URLSearchParams({ ...query, page: String(query.page) })}`, { signal })
+export const getUser = async (id: number, signal?: AbortSignal) =>
+  (await request<{ user: AdminUserDetail }>(`/admin/users/${id}`, { signal })).user
+export const changeUser = async (id: number, body: UserChanges) =>
+  (await request<{ user: AdminUserDetail }>(`/admin/users/${id}`, { method: 'PATCH', body })).user

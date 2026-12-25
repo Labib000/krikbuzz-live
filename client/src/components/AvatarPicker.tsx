@@ -1,14 +1,20 @@
-import { AVATARS } from '@krikbuzz/shared'
+import { type Avatar, AVATARS } from '@krikbuzz/shared'
 import { useState } from 'react'
 
-/** Radio buttons that look like round pictures. One is already chosen by chance, so nobody has to answer. */
-export function AvatarPicker() {
+interface Props {
+  /** Chosen at the start. Left out: one by chance, so nobody has to answer. Null: none. */
+  initial?: Avatar | null
+  note?: string
+}
+
+/** Radio buttons that look like round pictures. */
+export function AvatarPicker({ initial, note = 'shown next to your name' }: Props) {
   // The function runs only once, so the choice doesn't jump around while the fan is typing.
-  const [first] = useState(() => AVATARS[Math.floor(Math.random() * AVATARS.length)])
+  const [first] = useState(() => (initial === undefined ? AVATARS[Math.floor(Math.random() * AVATARS.length)] : initial))
   return (
     <fieldset className="@container min-w-0">
       <legend className="mb-2 text-sm font-medium">
-        Avatar <span className="font-normal text-muted-foreground">(shown next to your name)</span>
+        Avatar <span className="font-normal text-muted-foreground">({note})</span>
       </legend>
       {/* 4 x 2 on phones, one row where all 8 fit. */}
       <div className="grid grid-cols-4 justify-items-center gap-2 @min-[23rem]:grid-cols-8 @min-[23rem]:gap-1">

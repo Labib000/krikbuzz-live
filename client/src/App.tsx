@@ -16,10 +16,11 @@ export default function App() {
             <Route index element={<MatchPage />} />
             <Route path="login" element={<AuthPage mode="login" />} />
             <Route path="signup" element={<AuthPage mode="signup" />} />
-            <Route path="admin" element={<AdminPage />} />
             <Route path="credits" element={<CreditsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
+          {/* Has a frame of its own, with a sidebar. */}
+          <Route path="admin/*" element={<AdminPage />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

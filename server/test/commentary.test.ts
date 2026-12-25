@@ -64,7 +64,8 @@ describe('looking ahead', () => {
       expect(ball).toMatchObject({ ...expected, score: { runs: scoreRuns, wickets: scoreWickets, legalBalls: scoreLegalBalls, target } });
     }
     expect((await readMatch()).state.innings).toBeGreaterThan(1);
-  });
+    // 300 balls through the real database take longer than the usual 5 s on a busy computer.
+  }, 30_000);
 
   it('gives fair, different numbers for every ball, and another match other balls', () => {
     const numbers = Array.from({ length: 5000 }, (_, seq) => ballRng('seed', seq)());

@@ -1,8 +1,9 @@
-import { type AuthResponse, AVATARS, type PublicUser } from '@krikbuzz/shared';
+import type { AuthResponse, PublicUser } from '@krikbuzz/shared';
 import { eq } from 'drizzle-orm';
 import { Router } from 'express';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import { avatarSchema, nameSchema } from '../auth/fields.js';
 import { LoginLimit } from '../auth/loginLimit.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { signToken } from '../auth/tokens.js';
@@ -18,9 +19,9 @@ const email = z.string().trim().toLowerCase().max(254).pipe(z.email('Enter a val
 const signupSchema = z.object({
   email,
   password: z.string().min(6, 'Use at least 6 characters').max(128, 'Use at most 128 characters'),
-  name: z.string().trim().min(1, 'Enter your name').max(50, 'Use at most 50 characters'),
+  name: nameSchema,
   // May be left out or null.
-  avatar: z.enum(AVATARS, 'Choose one of the pictures').nullish(),
+  avatar: avatarSchema.nullish(),
 });
 const loginSchema = z.object({ email, password: z.string().min(1, 'Enter your password').max(128) });
 

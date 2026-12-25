@@ -1,12 +1,10 @@
-import type { ChatMessage, PublicUser } from '@krikbuzz/shared';
-import { and, desc, eq } from 'drizzle-orm';
+import { CHAT_PAGE_SIZE, type ChatMessage, type PublicUser } from '@krikbuzz/shared';
+import { and, desc, eq, lt } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { chatMessages, users } from '../db/schema.js';
 
-const HISTORY_SIZE = 50;
-
-/** The latest messages, oldest first. */
-export async function recentMessages(db: Db, matchId: string): Promise<ChatMessage[]> {
+/** The latest messages, oldest first. With `before`, the ones just before that message. */
+export async function recentMessages(db: Db, matchId: string, before?: number): Promise<ChatMessage[]> {
   const rows = await db
     .select({
       id: chatMessages.id,
@@ -18,9 +16,9 @@ export async function recentMessages(db: Db, matchId: string): Promise<ChatMessa
     })
     .from(chatMessages)
     .innerJoin(users, eq(users.id, chatMessages.userId))
-    .where(eq(chatMessages.matchId, matchId))
+    .where(and(eq(chatMessages.matchId, matchId), before === undefined ? undefined : lt(chatMessages.id, before)))
     .orderBy(desc(chatMessages.id))
-    .limit(HISTORY_SIZE);
+    .limit(CHAT_PAGE_SIZE);
   return rows
     .reverse()
     .map(({ createdAt, ...row }) => ({ type: 'chat', matchId, ...row, ts: createdAt.toISOString() }));

@@ -18,7 +18,7 @@
 - **Innings summary** with three highlights when an innings ends
 - **Fan chat** with stickers, a rate limit and moderation in English and Hinglish
 - **Offline scorecard:** without internet, the site still opens and shows the last score. It can be installed like an app
-- **Match control page** for the admin
+- **Admin area** at `/admin`: an overview with graphs (fans, activity, AI calls used today, runs per over), search users, see their details, edit them, ban them from the chat, delete chat messages, and bowl extra balls
 
 The match never stops: a simulator bowls a ball every 2.5 s, 20 overs a side, and starts a new match when one ends. Mumbai Indians play Kolkata Knight Riders with players from their IPL 2027 squads. **Only the names are real. Every result is made up**, and the site says so on every page.
 
@@ -42,7 +42,7 @@ Everything else, such as login, predictions and chat, goes through the REST API.
 
 | Folder | Contents |
 |---|---|
-| `client/` | React and Vite, Tailwind with shadcn/ui |
+| `client/` | React and Vite, Tailwind with shadcn/ui, Recharts for the admin graphs |
 | `server/` | Express 5 API, WebSocket hub (`ws`), simulator, Drizzle ORM |
 | `shared/` | Types, and the scorecard calculation used by both sides |
 
@@ -192,11 +192,16 @@ Errors are always `{ "error": "message" }`.
 | `GET /api/matches/:id/predictions/me` (token) | `{ predictions }`: your latest 20 |
 | `GET /api/matches/:id/predictions/votes?innings=&over=` (token) | `{ votes: { "0-5": 3, "6-10": 7, "11+": 2 } }`: how all fans voted. 403 until you have predicted that over yourself |
 | `GET /api/matches/:id/leaderboard` | `{ leaderboard: [{ rank, userId, name, avatar, points, exact }] }`: top 50 |
-| `POST /api/matches/:id/chat` `{ text }` (token) | 201 `{ message }`. 1 to 300 characters, otherwise 400. Abusive 422, more than 5 in 10 s 429 with `Retry-After` |
+| `POST /api/matches/:id/chat` `{ text }` (token) | 201 `{ message }`. 1 to 300 characters, otherwise 400. Banned from the chat 403, abusive 422, more than 5 in 10 s 429 with `Retry-After` |
 | `POST /api/matches/:id/ask` `{ question }` | `{ answer, sources, asOf }`. `sources` are the facts behind the answer, empty for a refusal, which is also a 200. `asOf` is the moment it belongs to, such as `82/3 after 9.4 overs`. 1 to 200 characters, otherwise 400. More than 20 a minute from one address 429 |
-| `GET /api/matches/:id/chat` | `{ messages }`: the latest 50, oldest first |
+| `GET /api/matches/:id/chat?before=` | `{ messages }`: the latest 50, oldest first. With `before`, the 50 just before that message id. Less than 50 means there are no older ones |
 | `GET /api/matches/:id/summaries` | `{ summaries: [{ innings, battingTeam, score, summary, highlights, source }] }`: the two innings that ended last, newest first. `highlights` always has 3 entries `{ text, player, team }`, where `player` and `team` are `null` if it isn't about one player. `source` is `ai` or `template` |
 | `DELETE /api/matches/:id/chat/:messageId` (admin) | Removes a message for everyone |
+| `GET /api/admin/status` (admin) | `{ fansOnline, users, banned, predictions, messages, ai: [{ feature, used, limit }] }`. `ai` counts today's calls |
+| `GET /api/admin/charts?range=&offset=` (admin) | `{ activity, picks, overs, fans }` for the graphs. `range` is `24h` or `7d`. `offset` is the admin's time zone in minutes ahead of UTC (India: 330), so a day starts at their midnight |
+| `GET /api/admin/users?search=&filter=&page=` (admin) | `{ users, total, page, pageSize }`: 20 a page, newest first. `search` looks in names and emails, `filter` is `all`, `fans` or `banned` |
+| `GET /api/admin/users/:id` (admin) | `{ user }` with points, predictions (exact, close, missed) and the latest 5 messages. Unknown user 404 |
+| `PATCH /api/admin/users/:id` `{ name?, avatar?, chatBanned? }` (admin) | `{ user }`. Bad input 400, the admin account itself 403 |
 
 Send the token as `Authorization: Bearer <token>`. It lasts 7 days. `user` is `{ id, email, name, role, avatar }`, and `role` is `fan` or `admin`.
 
@@ -245,6 +250,7 @@ Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first,
 - `avatar` is one of `bat`, `trophy`, `lion`, `tiger`, `eagle`, `fire`, `lightning`, `crown`, or `null`. The picture shows next to the fan's name in the chat and on the leaderboard. Without one, the first letter of the name shows instead. The admin account always has `admin` (our own badge: a gold shield with the Krikbuzz ball). Signup refuses that value with a 400, so nobody can pretend to be the admin.
 - Everyone who signs up is a fan. The only admin is the account in `ADMIN_EMAIL` and `ADMIN_PASSWORD`, set up each time the server starts.
 - The role is read from the database on every request, not from the token.
+- An admin can ban a fan from the chat. It counts from the next message. The fan can still log in, watch, predict and ask.
 
 ## Interface
 - Tabs at the bottom on phones, two columns on tablets, three on desktops. Checked from 320 px to 1920 px, in a light and a dark theme.
@@ -268,5 +274,7 @@ Photos, stored in `client/public/images`: stadium by Zoshua Colah on Unsplash (c
 Player photos are freely licensed, from Wikimedia Commons, cropped and made smaller. Each photographer and licence is listed on the `/credits` page (from `client/src/lib/player-photos.ts`). Players without a free photo show their initials.
 
 Avatars and sticker pictures, in `client/public/images/avatars` and `stickers`: [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), Copyright (c) Microsoft Corporation, MIT License. The words on the stickers are ours.
+
+Icons in the admin area: [Font Awesome Free](https://fontawesome.com), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Team names and logos belong to their owners. This is a competition project and is not connected with the IPL, its teams or players.

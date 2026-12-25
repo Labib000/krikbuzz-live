@@ -49,7 +49,7 @@ function FooterLinks() {
     { to: '/', label: 'Live match' },
     { to: '/credits', label: 'Credits' },
   ]
-  if (user?.role === 'admin') links.push({ to: '/admin', label: 'Match control' })
+  if (user?.role === 'admin') links.push({ to: '/admin', label: 'Admin' })
   if (!user && !loading) links.push({ to: '/login', label: 'Log in' }, { to: '/signup', label: 'Sign up' })
   return (
     <nav aria-label="Footer" className="md:shrink-0">

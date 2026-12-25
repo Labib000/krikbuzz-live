@@ -36,6 +36,13 @@
       "when": 1798142165917,
       "tag": "0004_rainy_jean_grey",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798206422046,
+      "tag": "0005_chat_ban",
+      "breakpoints": true
     }
   ]
 }
