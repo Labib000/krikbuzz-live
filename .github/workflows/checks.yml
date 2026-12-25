@@ -1,0 +1,35 @@
+# Runs on every push and pull request, so a mistake shows up on GitHub within a few minutes.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# This only reads the code, so it gets no right to change anything.
+permissions:
+  contents: read
+
+# A newer push makes the older run pointless.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      # Exactly the versions in package-lock.json.
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint -w client
+      # The same Postgres and Redis as on a developer's computer. No API keys: the tests never call real AI.
+      - run: npm run infra:up
+      - run: npm test
+      - run: npm run build

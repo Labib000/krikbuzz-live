@@ -70,6 +70,8 @@ The AI keys in `.env` are optional. Without them, chat moderation uses its word 
 | `npm run db:generate` | Creates a migration from `server/src/db/schema.ts` |
 | `npm run db:migrate` | Applies migrations by hand. The server also applies them when it starts |
 
+GitHub Actions type-checks, lints, tests and builds every push to `main` ([checks.yml](.github/workflows/checks.yml)).
+
 ## Engineering notes
 
 ### Catching up without gaps
