@@ -125,24 +125,21 @@ GitHub Actions type-checks, lints, tests and builds every push ([checks.yml](.gi
 ## AI usage log
 **In the product:** Gemini 3.5 and 3.1 Flash-Lite write the commentary, the summaries and the answers. Qwen and GPT-OSS on Groq check the chat, with Gemini as a backup. Only free tiers are used.
 
-**While building:** AI coding assistants were used throughout.
+**While building:** I managed the work and AI assisted. I chose what to build, approved or changed each plan, and decided when it was good enough. AI assistants (Claude, GLM, Kimi and Gemini) helped with research, planning, finding what can go wrong, code and tests. I reviewed every line before submitting.
 
-| Tool | Used for |
-|---|---|
-| Opus 5.6 | Planning, most of the code, interface, tests and documents |
-| Sonnet 5.6 | Testing, where pictures of the screen had to be read |
-| GLM and Kimi, in OpenCode | Coding help |
-| Gemini, in Antigravity | Coding help |
-
-| Date | What the AI helped with | My decisions and checks |
+| Area | Decision and why | How it was tested |
 |---|---|---|
-| 22 Dec | Plan, match engine, simulator, live feed, login, predictions, chat | The stack, the hosting and its budget, and which features to build |
-| 22 to 24 Dec | Design, stickers, celebrations | Rejected several login page layouts, dropped the favourite-team idea, chose the admin badge |
-| 25 Dec | Ask the match, commentary, innings summary | One AI request per over, after comparing it with one per ball and one per two overs |
-| 25 Dec | Offline scorecard, load tests, two-server test | Asked what happens if a wicket falls during a six. That test found a real bug, now fixed |
-| 25 Dec | Admin area, monitoring, GitHub Actions | What an admin may never do: change a score, delete a user or make another admin |
+| **Realtime** | Save each ball in Postgres first, then announce it through Redis. A lost message can then never lose a ball | 50 fans on the live site, 10 of them losing the connection |
+| **Predictions** | Lock the match row and use a unique key, so nobody can predict late or twice | Requests sent at the same instant |
+| **Several servers** | A lock in Redis lets only one server bowl | Two real servers: one stopped, one crashed, no ball lost |
+| **AI cost** | One request per over. One per ball would use up the free quota in about 33 minutes, one per over lasts about 3.5 hours | Calls counted per day and shown in the admin area |
+| **AI answers** | The model only picks and phrases facts, and code checks every number. I noticed an answer that was one run behind the live score, so each answer now says which moment it belongs to | Trick questions, on the live site too |
+| **Chat** | Rate limit in Redis, a word list first, then AI. If no model answers, a stricter word list decides | Abuse, too many messages, AI switched off |
+| **Security** | The role is read from the database on every request. An admin can't change a score, delete a user or make another admin | Visitor 401, fan 403, signup asking for the admin role |
+| **Hosting** | Railway in Singapore: one service for site, API and WebSocket, within a budget of $5 to $6 | Load test from India, median delay 40 to 81 ms |
+| **Load** | k6 for a match day, Prometheus and Grafana to see what gives way first | Up to 5,000 fans on one laptop, the limit was about 3,500 |
 
-AI output was not trusted blindly: every step had to pass the type checks and tests, and features were tried in a real browser.
+**Limits I ran into:** in my setup, GLM and Kimi couldn't read pictures, so screenshots went to Claude. AI also makes mistakes, so changes had to pass type checks and tests, and GitHub Actions repeats them on every push.
 
 ## Credits
 The logo is our own. Fonts: Poppins and Open Sans (both under the SIL Open Font License), served from our own site.
