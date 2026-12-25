@@ -12,6 +12,8 @@ const envSchema = z
     GROQ_API_KEY: z.string().trim().default(''),
     // AI commentary calls a day for each Gemini model. See index.ts for the default.
     COMMENTARY_DAILY_CALLS: z.coerce.number().int().min(0).max(500).optional(),
+    // Optional: without it, nothing serves the numbers for Prometheus. Never set it on the live site.
+    METRICS_PORT: z.coerce.number().int().positive().optional(),
     ADMIN_EMAIL: z.email(),
     ADMIN_PASSWORD: z.string().min(8, 'must be at least 8 characters'),
   })

@@ -64,6 +64,7 @@ The AI keys in `.env` are optional. Without them, chat moderation uses its word 
 | `npm run load-test -w server -- <url> <seconds>` | 50 fans, 10 of them reconnecting. Checks that nothing is missed and every delay is under 1 s |
 | `npm run two-servers -w server` | Runs two real servers, stops one and crashes one. See [One simulator, several servers](#one-simulator-several-servers). Needs `infra:up`; uses its own database and Redis |
 | `npm run try-ai -w server` | Asks the real AI eight sample questions about your local match, to judge the prompt. Add `-- commentary` for five overs of commentary or `-- summary` for three innings summaries. Uses the daily quota |
+| `npm run monitor:up`, `monitor:down` | Starts and stops Prometheus and Grafana. See [Monitoring](#monitoring) |
 | `npm run db:generate` | Creates a migration from `server/src/db/schema.ts` |
 | `npm run db:migrate` | Applies migrations by hand. The server also applies them when it starts |
 
@@ -140,6 +141,18 @@ The summary and each highlight name the facts they used and are checked against 
 
 ### What breaks first at 100,000 fans
 Sending. One ball becomes 100,000 messages every 2.5 s, and each chat message multiplies the same way. The first step is more hub instances, which the Redis design already allows. Next is a mass reconnect, where everyone asks Postgres for missed balls at once. Keeping recent balls in Redis would take that load away. Chat would need to be sent in batches or sampled.
+
+## Monitoring
+For local use, with the server running:
+```bash
+npm run monitor:up        # the first time, this downloads about 1 GB
+```
+- **Grafana**, http://localhost:3002: the dashboard with fans, ball delay, requests, AI calls, CPU and memory. No login needed to look.
+- **Prometheus**, http://localhost:9091: the stored numbers, kept for 7 days.
+
+The server counts in `server/src/lib/metrics.ts` and shows the numbers on a port of its own, `METRICS_PORT`. Without that variable the port doesn't exist, and the live site doesn't set it. All three ports are open to this computer only. Routes are stored as patterns such as `/api/matches/:id/chat`, and nothing about a fan is recorded.
+
+This needs Docker Desktop. With plain Docker Engine on Linux, containers can't reach a port that is open to this computer only.
 
 ## API
 Errors are always `{ "error": "message" }`.

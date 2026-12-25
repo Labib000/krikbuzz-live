@@ -9,6 +9,7 @@ import type { Redis } from 'ioredis';
 import type { Commentator } from './ai/commentator.js';
 import type { Llm } from './ai/llm.js';
 import type { Db } from './db/client.js';
+import { measureRequests } from './lib/metrics.js';
 import { apiNotFound, errorHandler } from './middleware/errors.js';
 import { createAskRouter } from './routes/ask.js';
 import { createAuthRouter } from './routes/auth.js';
@@ -32,6 +33,8 @@ export function createApp({ db, redis, jwtSecret, llm, commentator, clientDir = 
   const app = express();
   // Railway puts one proxy in front of us; trust it so req.ip is the fan's address.
   app.set('trust proxy', 1);
+  // First, so the time of everything below is included.
+  app.use(measureRequests);
   app.use(
     helmet({
       contentSecurityPolicy: {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { logger } from '../lib/logger.js';
+import { aiCallSeconds } from '../lib/metrics.js';
 
 // Both services accept the same (OpenAI-style) request, so one function can call either.
 const URLS = {
@@ -55,9 +56,13 @@ export class HttpLlm implements Llm {
       const key = this.keys[model.provider];
       const timeLeft = deadline - Date.now();
       if (!key || timeLeft <= 0 || (this.restUntil.get(model.id) ?? 0) > Date.now()) continue;
+      const stopTimer = aiCallSeconds.startTimer({ model: model.id });
       try {
-        return await this.call(model, key, request, Math.min(timeLeft, request.attemptMs));
+        const reply = await this.call(model, key, request, Math.min(timeLeft, request.attemptMs));
+        stopTimer({ result: 'ok' });
+        return reply;
       } catch (err) {
+        stopTimer({ result: err instanceof Error && err.message === 'HTTP 429' ? 'rate_limited' : 'failed' });
         // Only the message: the full error could include the fan's text.
         logger.warn({ model: model.id, reason: err instanceof Error ? err.message : 'unknown' }, 'AI model failed');
       }

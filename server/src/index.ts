@@ -9,6 +9,7 @@ import { loadConfig } from './config.js';
 import { createDb } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import { logger } from './lib/logger.js';
+import { startMetricsServer } from './lib/metrics.js';
 import { createRedis } from './lib/redis.js';
 import { Simulator } from './sim/runner.js';
 import { MatchHub } from './ws/hub.js';
@@ -36,6 +37,8 @@ const hub = new MatchHub(db, subscriber, redis);
 await hub.start(server);
 server.listen(config.PORT, () => logger.info(`server listening on port ${config.PORT}`));
 
+const metricsServer = config.METRICS_PORT ? startMetricsServer(config.METRICS_PORT) : null;
+
 // Railway sends SIGTERM before replacing the server on each deploy.
 let shuttingDown = false;
 async function shutdown(signal: string) {
@@ -46,6 +49,7 @@ async function shutdown(signal: string) {
   setTimeout(() => process.exit(1), 5000).unref();
   // First, so another instance can take over bowling straight away.
   await simulator.stop();
+  metricsServer?.close();
   await hub.close();
   await new Promise((resolve) => server.close(resolve));
   redis.disconnect();

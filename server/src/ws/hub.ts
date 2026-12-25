@@ -9,6 +9,7 @@ import { ballsAfter } from '../db/balls.js';
 import type { Db } from '../db/client.js';
 import { matches } from '../db/schema.js';
 import { logger } from '../lib/logger.js';
+import { ballDelay, ballsReplayed, fansConnected } from '../lib/metrics.js';
 import { sinceSchema } from '../routes/matches.js';
 import { matchChannel } from '../sim/publish.js';
 import { REPORT_MS, reportFans } from './fans.js';
@@ -112,12 +113,14 @@ export class MatchHub {
     let room = this.rooms.get(matchId);
     if (!room) this.rooms.set(matchId, (room = { clients: new Set(), lastSeq: matchLastSeq, queue: Promise.resolve() }));
     room.clients.add(client);
+    fansConnected.inc();
     if (room.clients.size === 1) this.reportCount(matchId);
 
     ws.on('pong', () => (client.alive = true));
     ws.on('error', () => ws.terminate());
     ws.on('close', () => {
       room.clients.delete(client);
+      fansConnected.dec();
       if (room.clients.size === 0 && this.rooms.get(matchId) === room) {
         this.rooms.delete(matchId);
         this.reportCount(matchId);
@@ -127,6 +130,7 @@ export class MatchHub {
     for await (const batch of ballsAfter(this.db, matchId, since)) {
       if (ws.readyState !== WebSocket.OPEN) return;
       for (const ball of batch) sendBall(client, ball, JSON.stringify(ball));
+      ballsReplayed.inc(batch.length);
       // Wait until this batch has left, so a slow fan never makes us hold a whole history in memory.
       await flushed(ws);
     }
@@ -165,6 +169,7 @@ export class MatchHub {
       }
     }
     this.broadcast(room, ball, text);
+    ballDelay.observe((Date.now() - Date.parse(ball.ts)) / 1000);
   }
 
   private broadcast(room: Room, ball: BallMessage, text: string) {

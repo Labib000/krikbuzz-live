@@ -10,6 +10,8 @@
     "typecheck": "npm run build -w shared && npm run typecheck -w server && npm run typecheck -w client",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
+    "monitor:up": "docker compose -f monitoring/docker-compose.yml up -d --wait",
+    "monitor:down": "docker compose -f monitoring/docker-compose.yml down",
     "db:generate": "npm run db:generate -w server",
     "db:migrate": "npm run db:migrate -w server"
   },

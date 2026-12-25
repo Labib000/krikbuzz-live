@@ -1,0 +1,42 @@
+# Prometheus and Grafana, to watch the local server in the browser. Local only.
+#   npm run monitor:up     Grafana: http://localhost:3002   Prometheus: http://localhost:9091
+#   npm run monitor:down   stops both (named volumes keep the data)
+# Needs METRICS_PORT=9464 in .env, and the server running with `npm run dev`.
+# The server's numbers are open to this computer only. Docker Desktop lets containers reach them
+# as host.docker.internal; plain Docker Engine on Linux does not.
+name: krikbuzz-monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    ports: ['127.0.0.1:9091:9090']
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.3.4
+    depends_on: [prometheus]
+    ports: ['127.0.0.1:3002:3000']
+    environment:
+      # Anyone on this computer can look without logging in. Changing things needs the admin login.
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/krikbuzz-live.json
+      # Nothing about us is sent to Grafana, and no extra plugins are downloaded.
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  prometheus-data:
+  grafana-data:
