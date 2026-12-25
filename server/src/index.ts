@@ -31,6 +31,9 @@ const simulator = new Simulator(db, redis, 'demo', undefined, commentator, summa
 await simulator.start();
 
 const server = createServer(createApp({ db, redis, jwtSecret: config.JWT_SECRET, llm, commentator }));
+// Railway's proxy reuses its connections to us and drops them after 60 s without a request. Node's default is
+// only 5 s, so a request could arrive on a connection we are just closing, and the fan would get a 502.
+server.keepAliveTimeout = 65_000;
 // The WebSocket hub shares this HTTP server, on /ws.
 const subscriber = createRedis(config.REDIS_URL);
 const hub = new MatchHub(db, subscriber, redis);
