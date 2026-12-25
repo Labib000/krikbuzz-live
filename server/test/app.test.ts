@@ -20,6 +20,8 @@ beforeAll(() => {
   mkdirSync(path.join(clientDir, 'assets'));
   writeFileSync(path.join(clientDir, 'index.html'), '<h1>site</h1>');
   writeFileSync(path.join(clientDir, 'assets', 'app-abc.js'), 'let a');
+  writeFileSync(path.join(clientDir, 'sw.js'), 'let b');
+  writeFileSync(path.join(clientDir, 'manifest.webmanifest'), '{}');
   app = createApp({ db, redis, llm: noAi, jwtSecret: 'x'.repeat(32), clientDir });
 });
 afterAll(() => {
@@ -39,6 +41,17 @@ describe('website', () => {
     const res = await request(app).get('/assets/app-abc.js');
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toContain('immutable');
+  });
+
+  // A service worker kept for long would hold fans on an old version of the site.
+  it.each([
+    ['/sw.js', 'javascript'],
+    ['/manifest.webmanifest', 'application/manifest+json'],
+  ])('serves %s with the right type and without long caching', async (url, type) => {
+    const res = await request(app).get(url);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain(type);
+    expect(res.headers['cache-control']).toBe('no-cache');
   });
 });
 

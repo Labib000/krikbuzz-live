@@ -17,6 +17,7 @@
 - **Ask the match:** questions answered only from the balls bowled so far
 - **Innings summary** with three highlights when an innings ends
 - **Fan chat** with stickers, a rate limit and moderation in English and Hinglish
+- **Offline scorecard:** without internet, the site still opens and shows the last score. It can be installed like an app
 - **Match control page** for the admin
 
 The match never stops: a simulator bowls a ball every 2.5 s, 20 overs a side, and starts a new match when one ends. Mumbai Indians play Kolkata Knight Riders with players from their IPL 2027 squads. **Only the names are real. Every result is made up**, and the site says so on every page.
@@ -229,6 +230,15 @@ Connect to `/ws?matchId=<id>&since=<seq>`. Every ball after `seq` arrives first,
 - Tabs at the bottom on phones, two columns on tablets, three on desktops. Checked from 320 px to 1920 px, in a light and a dark theme.
 - Fours, sixes and wickets are celebrated only when they were just bowled, never after a replay, and not when the device asks for reduced motion.
 - Screen readers hear wickets and ends of overs, not every ball.
+
+## Offline
+Two separate parts:
+- **The page's own files** (code, Latin fonts, pictures, about 1.1 MB) are stored by a small service worker, `client/sw.js`. Pages are loaded from the internet first, so a new deploy shows at once. The stored page is used when that fails, takes over 4 s or returns an error.
+- **The last match** (its balls and the innings summary, about 125 KB) is saved in `localStorage` every 5 s. Chat and leaderboard are not saved, because they hold other fans' names.
+
+The service worker never stores an API answer, so an old score can't pass for a live one: a saved match always says "Offline, last updated 12:05". Back online, the saved copy is thrown away and the match is loaded again, which can't leave a gap.
+
+A first visit needs the internet. `npm run dev` has no service worker, so to try it locally, run `npm run build` and open the server's own address, http://localhost:4000.
 
 ## Credits
 The logo is our own. Fonts: Poppins and Open Sans (both under the SIL Open Font License), served from our own site.

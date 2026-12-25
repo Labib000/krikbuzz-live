@@ -8,8 +8,9 @@ import {
   type MatchEvent,
   WS_PATH,
 } from '@krikbuzz/shared'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getChat, getLeaderboard, getMatch, getSummaries } from '@/lib/api'
+import { loadSavedMatch, saveMatch } from '@/lib/saved-match'
 
 /** Balls to keep from before the current match, so the feed isn't empty when a new match starts. */
 const OLDER_BALLS = 30
@@ -23,8 +24,14 @@ const HIDDEN_MS = 60_000
 const MAX_RETRY_MS = 10_000
 /** How long to wait before loading the leaderboard, chat and summary again after a failure. */
 const LOAD_RETRY_MS = 5_000
+/** After this many failures in a row (about 5 s) we call it offline. A server restart is usually shorter. */
+const OFFLINE_AFTER = 5
+/** On a very slow connection, show the saved match after this long. */
+const SHOW_SAVED_MS = 3_000
+/** How often to save the match for the next time there is no internet. */
+const SAVE_MS = 5_000
 
-export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting'
+export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'offline'
 
 export interface LiveMatch {
   match: MatchDetail | null
@@ -42,6 +49,8 @@ export interface LiveMatch {
   newSummaryOf: string | null
   /** The leaderboard, chat or summary couldn't be loaded. It is tried again by itself. */
   loadFailed: boolean
+  /** The server hasn't answered yet, so this is the match saved in this browser on the last visit. */
+  fromSaved: boolean
   status: ConnectionStatus
 }
 
@@ -54,6 +63,7 @@ const EMPTY: LiveMatch = {
   summary: undefined,
   newSummaryOf: null,
   loadFailed: false,
+  fromSaved: false,
   status: 'connecting',
 }
 
@@ -63,6 +73,7 @@ const EMPTY: LiveMatch = {
  */
 export function useMatchSocket(matchId: string): LiveMatch {
   const [state, setState] = useState<LiveMatch>(EMPTY)
+  useSaveForOffline(state)
 
   useEffect(() => {
     const abort = new AbortController()
@@ -80,6 +91,7 @@ export function useMatchSocket(matchId: string): LiveMatch {
     let connecting = false
     let paused = false
     let hiddenTimer: ReturnType<typeof setTimeout> | undefined
+    let showingSaved = false
 
     async function connect() {
       // Coming back online can ask for a connection while one is already being made.
@@ -90,10 +102,14 @@ export function useMatchSocket(matchId: string): LiveMatch {
           const match = await getMatch(matchId, abort.signal)
           // From the first ball of the match, so the browser can work out the whole scorecard.
           lastSeq = Math.max(0, Math.min(match.firstSeq - 1, match.lastSeq - OLDER_BALLS))
-          setState((old) => ({ ...old, match }))
+          // A saved match was only for looking at. Starting empty means it can't leave a gap or an old ball behind.
+          showingSaved = false
+          setState({ ...EMPTY, match })
         }
       } catch {
-        if (!abort.signal.aborted) retry()
+        if (abort.signal.aborted) return
+        showSaved()
+        retry()
         return
       } finally {
         connecting = false
@@ -130,6 +146,15 @@ export function useMatchSocket(matchId: string): LiveMatch {
       socket.onclose = () => {
         if (ws === socket) retry()
       }
+    }
+
+    /** Can't reach the server: show the match from the last visit, if there is one, until we can. */
+    function showSaved() {
+      if (lastSeq !== null || showingSaved) return
+      const saved = loadSavedMatch(matchId)
+      if (!saved) return
+      showingSaved = true
+      setState((old) => ({ ...old, ...saved, loadFailed: true, fromSaved: true, status: 'offline' }))
     }
 
     async function loadTheRest() {
@@ -197,9 +222,11 @@ export function useMatchSocket(matchId: string): LiveMatch {
       clearTimeout(silenceTimer)
       clearTimeout(retryTimer)
       if (paused) return
-      setState((old) => ({ ...old, status: 'reconnecting' }))
       const longest = Math.min(MAX_RETRY_MS, 500 * 2 ** failures)
       failures += 1
+      // onLine is false only without any network. A dead Wi-Fi or a server that is down shows up as failures.
+      const isOffline = !navigator.onLine || showingSaved || failures >= OFFLINE_AFTER
+      setState((old) => ({ ...old, status: isOffline ? 'offline' : 'reconnecting' }))
       retryTimer = setTimeout(connect, longest / 2 + (Math.random() * longest) / 2)
     }
 
@@ -243,6 +270,7 @@ export function useMatchSocket(matchId: string): LiveMatch {
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('offline', dropSocket)
     window.addEventListener('online', onOnline)
+    const savedTimer = setTimeout(showSaved, SHOW_SAVED_MS)
     void connect()
 
     return () => {
@@ -250,7 +278,7 @@ export function useMatchSocket(matchId: string): LiveMatch {
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('offline', dropSocket)
       window.removeEventListener('online', onOnline)
-      for (const timer of [hiddenTimer, retryTimer, silenceTimer, drawTimer, loadTimer]) clearTimeout(timer)
+      for (const timer of [savedTimer, hiddenTimer, retryTimer, silenceTimer, drawTimer, loadTimer]) clearTimeout(timer)
       const old = ws
       ws = null
       if (old) {
@@ -262,6 +290,35 @@ export function useMatchSocket(matchId: string): LiveMatch {
   }, [matchId])
 
   return state
+}
+
+/** Saves what is on the screen every few seconds and when the page is left, so it can be shown without internet. */
+function useSaveForOffline(state: LiveMatch) {
+  // A ref, so the timer below always sees the newest state without starting again after every ball.
+  const latest = useRef(state)
+  useEffect(() => {
+    latest.current = state
+  }, [state])
+
+  useEffect(() => {
+    let savedSeq: number | undefined
+    function save() {
+      const { match, balls, summary, fromSaved } = latest.current
+      const seq = balls.at(-1)?.seq
+      if (!match || seq === undefined || seq === savedSeq || fromSaved) return
+      savedSeq = seq
+      saveMatch({ match, balls, summary })
+    }
+    const timer = setInterval(save, SAVE_MS)
+    // Phones often close a page in the background without any other warning.
+    document.addEventListener('visibilitychange', save)
+    window.addEventListener('pagehide', save)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', save)
+      window.removeEventListener('pagehide', save)
+    }
+  }, [])
 }
 
 /** Drops balls of earlier matches, apart from the last few. */

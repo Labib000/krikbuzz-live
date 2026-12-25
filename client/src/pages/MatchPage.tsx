@@ -8,6 +8,8 @@ import { ChatPanel } from '@/components/ChatPanel'
 import { Crease } from '@/components/Crease'
 import { Leaderboard } from '@/components/Leaderboard'
 import { MiniScore } from '@/components/MiniScore'
+import { NeedsInternet } from '@/components/NeedsInternet'
+import { OfflineNote } from '@/components/OfflineNote'
 import { PredictPanel } from '@/components/PredictPanel'
 import { Scoreboard } from '@/components/Scoreboard'
 import { ScorecardPanel } from '@/components/ScorecardPanel'
@@ -18,10 +20,11 @@ import { Welcome } from '@/components/Welcome'
 import { useAsk } from '@/hooks/use-ask'
 import { useMatchSocket } from '@/hooks/use-match-socket'
 import { useMediaQuery } from '@/hooks/use-media-query'
+import { offlineText } from '@/lib/saved-match'
 import { cn } from '@/lib/utils'
 
 export function MatchPage() {
-  const { match, balls, liveBall, leaderboard, chat, summary, newSummaryOf, loadFailed, status } = useMatchSocket('demo')
+  const { match, balls, liveBall, leaderboard, chat, summary, newSummaryOf, loadFailed, fromSaved, status } = useMatchSocket('demo')
   const { user, loading } = useAuth()
   const isTablet = useMediaQuery('(min-width: 48rem)')
   const isDesktop = useMediaQuery('(min-width: 80rem)')
@@ -29,16 +32,22 @@ export function MatchPage() {
   const [section, setSection] = useState('live')
   const [chatText, setChatText] = useState('')
   const asking = useAsk('demo')
-  const showWelcome = !user && !loading
+  // Signing up needs the server.
+  const showWelcome = !user && !loading && !fromSaved
   const hasUnread = useUnread(chat, user?.id, isDesktop || section === 'chat')
 
   const hasNewSummary = useNewSummary(summary && summary.innings, isDesktop || section === 'scorecard')
 
-  if (!match) return <Loading reconnecting={status === 'reconnecting'} />
+  if (!match) return <Loading reconnecting={status === 'reconnecting' || status === 'offline'} />
 
   const feed = <BallFeed match={match} balls={balls} />
-  const ask = <AskPanel ask={asking} lastBall={balls.at(-1)} />
-  const predict = (
+  const ask = fromSaved ? <NeedsInternet title="Ask the match" /> : <AskPanel ask={asking} lastBall={balls.at(-1)} />
+  const predict = fromSaved ? (
+    <div className="flex flex-col gap-4">
+      <NeedsInternet title="Predict the next over" />
+      {isDesktop && ask}
+    </div>
+  ) : (
     <div className="flex flex-col gap-4">
       <PredictPanel matchId={match.id} balls={balls} leaderboard={leaderboard} />
       {/* Smaller screens have a tab for it. */}
@@ -49,7 +58,9 @@ export function MatchPage() {
       </div>
     </div>
   )
-  const chatPanel = (
+  const chatPanel = fromSaved ? (
+    <NeedsInternet title="Fan chat" />
+  ) : (
     <ChatPanel
       // The key starts fresh when the fan logs out or a different one logs in.
       key={user?.id}
@@ -76,12 +87,14 @@ export function MatchPage() {
       {/* Always present, so screen readers announce the message when it appears. */}
       <div role="status" className="sr-only">
         {status === 'reconnecting' && 'Connection lost. Reconnecting. You won’t miss a ball.'}
+        {status === 'offline' && `${offlineText(balls.at(-1))} The live score comes back by itself.`}
       </div>
       {/* Here and not in the card, which can be in a hidden tab. Only says it is ready: the text would be too much. */}
       <div role="status" className="sr-only">
         {newSummaryOf && `The summary of the ${newSummaryOf} innings is ready, above the scorecard.`}
       </div>
       <MiniScore match={match} balls={balls} status={status} />
+      {status === 'offline' && <OfflineNote lastBall={balls.at(-1)} />}
 
       <div className={cn('mb-4 grid gap-4', showWelcome && 'xl:grid-cols-[minmax(0,1fr)_22rem]')}>
         <Scoreboard match={match} balls={balls} liveBall={liveBall} status={status}>

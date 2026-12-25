@@ -141,6 +141,8 @@ function ThisOver({ balls }: { balls: BallMessage[] }) {
   )
 }
 
+const STATUS_LABEL = { connecting: 'Connecting…', reconnecting: 'Reconnecting…', offline: 'Offline' }
+
 function StatusBadge({ status }: { status: ConnectionStatus }) {
   return (
     <span className="flex items-center gap-1.5 rounded-full border border-foreground/25 bg-background/70 px-2.5 py-0.5 font-medium">
@@ -152,7 +154,7 @@ function StatusBadge({ status }: { status: ConnectionStatus }) {
       ) : (
         <>
           <WifiOff aria-hidden="true" className="size-3.5" />
-          {status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
+          {STATUS_LABEL[status]}
         </>
       )}
     </span>

@@ -17,3 +17,11 @@ createRoot(document.getElementById('root')!).render(
     </LazyMotion>
   </StrictMode>,
 )
+
+// Lets the site open without internet: see sw.js. Not in dev, where it would keep showing old code.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // After loading, so storing the files doesn't slow down the first visit.
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error: unknown) => console.warn('The site won’t open offline', error))
+  })
+}

@@ -14,6 +14,7 @@ const CONNECTION_TEXT: Record<ConnectionStatus, string> = {
   connecting: 'Connecting…',
   live: 'Live',
   reconnecting: 'Reconnecting…',
+  offline: 'Offline',
 }
 
 /** This check only decides what to show. The server checks the role again on every admin request. */

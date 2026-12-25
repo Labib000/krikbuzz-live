@@ -7,6 +7,7 @@ import { TeamCrest } from '@/components/TeamCrest'
 import type { ConnectionStatus } from '@/hooks/use-match-socket'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { situation, teamBatting } from '@/lib/cricket'
+import { formatUpdated } from '@/lib/saved-match'
 import { teamInfo } from '@/lib/teams'
 
 const LAST_BALLS = 6
@@ -59,7 +60,10 @@ export function MiniScore({ match, balls, status }: { match: MatchDetail; balls:
               ))}
             </span>
             <span className="min-w-0 truncate text-sm font-medium tabular-nums max-md:ml-auto">
-              {status === 'reconnecting' ? 'Reconnecting…' : (situation(match, lastBall, !isTablet) ?? `Run rate ${score.runRate.toFixed(2)}`)}
+              {status === 'reconnecting' && 'Reconnecting…'}
+              {status === 'offline' && (lastBall ? `Offline, ${formatUpdated(lastBall.ts)}` : 'Offline')}
+              {(status === 'live' || status === 'connecting') &&
+                (situation(match, lastBall, !isTablet) ?? `Run rate ${score.runRate.toFixed(2)}`)}
             </span>
           </div>
         </m.div>
