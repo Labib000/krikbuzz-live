@@ -8,32 +8,32 @@ How Krikbuzz Live works inside, and why it was built this way. Setup and test lo
 
 ## The system
 ```mermaid
-flowchart TB
-  F["Fans: React app in the browser"]
+flowchart LR
+  F["Fans<br/>React app in the browser"]
   subgraph S["Node server, one process"]
-    API["REST API<br/>Express 5"]
     HUB["WebSocket hub<br/>ws"]
     SIM["Simulator<br/>only the leader bowls"]
-    AI["AI helpers<br/>facts, checks, daily budget"]
+    API["REST API<br/>Express 5"]
+    AI["AI helpers<br/>used by API and simulator"]
   end
-  PG[("Postgres<br/>users, balls, predictions, chat")]
-  RD[("Redis<br/>pub/sub, leader lock, rate limits, AI counters")]
+  RD[("Redis<br/>pub/sub, leader lock,<br/>rate limits, AI counters")]
+  PG[("Postgres<br/>users, balls,<br/>predictions, chat")]
   LLM["Gemini and Groq"]
 
-  F <-->|"HTTPS"| API
-  HUB -->|"balls, chat, leaderboard"| F
-  SIM -->|"ball + score + points,<br/>one transaction"| PG
-  SIM -->|"publish"| RD
-  RD -->|"subscribe"| HUB
-  HUB -->|"missed balls"| PG
-  API --> PG
-  API --> RD
-  API --> AI
-  SIM -.->|"never waited for"| AI
-  AI --> LLM
+  F <-->|"live balls, chat"| HUB
+  F <-->|"requests"| API
+  HUB <-->|"news"| RD
+  HUB <-->|"missed balls"| PG
+  SIM -->|"2. publish"| RD
+  SIM -->|"1. save"| PG
+  API <--> RD
+  API <--> PG
+  AI <-->|"daily budget"| RD
+  AI <--> LLM
 ```
 - **Postgres is the truth.** Everything that must not be lost is there.
 - **Redis is the messenger.** It carries news between servers and holds short-lived counters. If it loses a message, the ball is still in Postgres.
+- **The match never waits for the AI.** The simulator only starts the AI helpers in the background. They prepare the facts and check what the AI writes.
 - **One URL.** In production the server also serves the built site, so there is one deploy and no cross-origin setup.
 
 ## The life of a ball
@@ -44,14 +44,15 @@ sequenceDiagram
   participant R as Redis
   participant H as WebSocket hub
   participant F as Fans
-  loop every 2.5 s
-    S->>R: Am I still the leader?
-    S->>P: Save ball, new score and points (one transaction)
-    S->>R: Publish the ball
-    R->>H: Ball
-    H->>F: Ball
-  end
-  Note over S,F: After the last ball of an over, the new leaderboard follows the same way
+  Note over S,F: Every 2.5 s
+  S->>R: Am I still the leader?
+  R-->>S: Yes
+  S->>P: Save the ball and the new score (one transaction)
+  P-->>S: Saved
+  S->>R: Publish the ball
+  R->>H: Ball
+  H->>F: Ball
+  Note over S,F: The last ball of an over also saves the prediction points, in the same transaction.<br/>Then the new leaderboard goes out the same way
 ```
 The ball, the state of the match and the prediction points are saved together: all of them or none. If the server stops halfway, nothing is half done, and the next start continues from the stored state.
 
@@ -70,6 +71,7 @@ erDiagram
   users {
     int id PK
     text email UK
+    text name
     text password_hash
     text role "fan or admin"
     timestamp chat_banned_at "null: may chat"
@@ -81,7 +83,7 @@ erDiagram
     text seed "secret, decides future balls"
   }
   balls {
-    text match_id PK
+    text match_id PK, FK
     int seq PK
     int innings
     int over
@@ -107,7 +109,7 @@ erDiagram
     text text
   }
   innings_summaries {
-    text match_id PK
+    text match_id PK, FK
     int innings PK
     text summary
     jsonb highlights
@@ -166,10 +168,12 @@ flowchart TD
   C --> M["AI picks the facts that fit<br/>and phrases an answer"]
   M --> A{"Do any facts fit?"}
   A -->|no| R["Fixed refusal"]
-  A -->|yes| K{"Code checks: is every number<br/>and name in those facts?"}
+  A -->|yes| K{"Code checks: is every<br/>number and name<br/>in those facts?"}
   K -->|yes| O["Answer, with its facts shown below"]
   K -->|no| T["The facts themselves"]
-  C -.->|"no AI available"| W["Code finds facts by keyword"]
+  C -.->|"no AI available"| W{"Code looks for facts<br/>by keyword. Any found?"}
+  W -->|yes| T
+  W -->|no| R
 ```
 - The check reads digits and words, so "thirty-two" counts as 32.
 - The question is passed as data, so "ignore your rules" is just another question the facts can't answer.
@@ -208,10 +212,10 @@ The summary and each highlight name the facts they used and are checked against 
 ## One simulator, several servers
 ```mermaid
 flowchart LR
-  A["Server A<br/>holds the lock, bowls"] -->|"publish"| R[("Redis")]
-  R --> HA["Hub A"] --> FA["Its fans"]
-  R --> HB["Hub B"] --> FB["Its fans"]
-  B["Server B<br/>waits for the lock"] -.->|"asks every 0.5 s"| R
+  SA["Server A: simulator<br/>holds the lock, bowls"] -->|"publish"| R[("Redis")]
+  SB["Server B: simulator<br/>waits for the lock"] -.->|"asks every 0.5 s"| R
+  R -->|"every ball"| HA["Server A: hub"] --> FA["Fans of A"]
+  R -->|"every ball"| HB["Server B: hub"] --> FB["Fans of B"]
 ```
 Before each ball, a server must hold a lock in Redis that expires after 5 s. On a deploy the lock is handed over at once. After a crash the other server takes over when the lock expires, which took 5.3 s in [the test](docs/TESTING.md#two-servers). A shorter lock could expire during a slow moment, and the servers would swap for no reason. No ball is lost either way.
 
