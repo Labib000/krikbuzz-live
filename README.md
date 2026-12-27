@@ -137,11 +137,23 @@ GitHub Actions type-checks, lints, tests and builds every push ([checks.yml](.gi
 | **Predictions** | Lock the match row and use a unique key, so nobody can predict late or twice | Requests sent at the same instant |
 | **Several servers** | A lock in Redis lets only one server bowl | Two real servers: one stopped, one crashed, no ball lost |
 | **AI cost** | One request per over. One per ball would use up the free quota in about 33 minutes, one per over lasts about 3.5 hours | Calls counted per day and shown in the admin area |
-| **AI answers** | The model only picks and phrases facts, and code checks every number. I noticed an answer that was one run behind the live score, so each answer now says which moment it belongs to | Trick questions, on the live site too |
+| **AI answers** | The model only picks and phrases facts, and code checks every number | Trick questions, on the live site too |
 | **Chat** | Rate limit in Redis, a word list first, then AI. If no model answers, a stricter word list decides | Abuse, too many messages, AI switched off |
 | **Security** | The role is read from the database on every request. An admin can't change a score, delete a user or make another admin | Visitor 401, fan 403, signup asking for the admin role |
 | **Hosting** | Railway in Singapore: one service for site, API and WebSocket, within a budget of $5 to $6 | Load test from India, median delay 40 to 106 ms |
 | **Load** | k6 for a match day, Prometheus and Grafana to see what gives way first | Up to 5,000 fans on one laptop, the limit was about 3,500 |
+
+**Engineering problems along the way:** the code passed its unit tests, so I asked for real-world scenarios, crashes and load tests. Those, and using the site myself, turned up what the unit tests had missed.
+
+| Problem | Cause | What changed |
+|---|---|---|
+| **Private data in the logs** | When a query failed, the database library put every value into the error message, such as the email and password hash of a signup | Only the SQL and the reason are logged, with a test that checks it ([1c69955](https://github.com/Labib000/krikbuzz-live/commit/1c69955)) |
+| **Possible random 502 errors** | Railway's proxy keeps idle connections for 60 s, but Node closes them after 5 s. A request could arrive on a connection that was just closing | The server keeps them for 65 s, longer than the proxy ([a2f98ed](https://github.com/Labib000/krikbuzz-live/commit/a2f98ed)) |
+| **An answer one run behind** | I asked for a batter's runs and got 12, while the scoreboard said 13. A ball had most likely been bowled while the AI was writing | Each answer carries the moment its facts were read (`asOf`), so it can be checked ([a0f0cae](https://github.com/Labib000/krikbuzz-live/commit/a0f0cae)) |
+| **One character caused a 500** | A NUL character is valid JSON, but Postgres can't store it in a text | It is a 400 now, on the API and the WebSocket ([1c69955](https://github.com/Labib000/krikbuzz-live/commit/1c69955)) |
+| **The first limit under load** | About 350 fans predicted in the same instant, most likely queueing for the 10 database connections | Left as it is on purpose: the balls still arrived on time, and it only happens at about 3,500 fans |
+
+**Where AI has no say:** in the running app, the score, the statistics, the prediction points and the roles come from plain code, so no model can change them. AI also had no access to the hosting, the domain or the DNS. I set those up myself, with AI explaining steps.
 
 **Limits I ran into:** in my setup, GLM and Kimi couldn't read pictures, so screenshots went to Claude. AI also makes mistakes, so changes had to pass type checks and tests, and GitHub Actions repeats them on every push.
 
