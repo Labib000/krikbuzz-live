@@ -41,7 +41,7 @@ export function MatchPage() {
   if (!match) return <Loading reconnecting={status === 'reconnecting' || status === 'offline'} />
 
   const feed = <BallFeed match={match} balls={balls} />
-  const ask = fromSaved ? <NeedsInternet title="Ask the match" /> : <AskPanel ask={asking} lastBall={balls.at(-1)} />
+  const ask = fromSaved ? <NeedsInternet title="Ask the match" /> : <AskPanel ask={asking} lastBall={balls.at(-1)} isOpen={isDesktop || section === 'ask'} />
   const predict = fromSaved ? (
     <div className="flex flex-col gap-4">
       <NeedsInternet title="Predict the next over" />

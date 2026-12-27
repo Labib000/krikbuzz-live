@@ -217,6 +217,16 @@ Before each ball, a server must hold a lock in Redis that expires after 5 s. On 
 
 The live site runs one server, to keep the cost down.
 
+## Asking by voice
+Listening and reading aloud are done by the browser (`SpeechRecognition` and `speechSynthesis`), so there is no audio on our server, no extra service and no cost.
+
+- **A spoken question becomes text** and takes the same way as a typed one: `POST /ask`, the same limit, the same facts, the same number check. The browser reads exactly the answer that passed the check.
+- **Browsers don't always say when they are done.** So we stop by ourselves: 10 s without a first word, or 4 s after the last one.
+- **The microphone never stays open unnoticed.** It stops when the fan opens another section or browser tab, leaves the page or picks another question. A voice that is reading stops before the microphone starts, or it would hear itself.
+- **What we pay:** it doesn't work in every browser. Without speech recognition, as in Firefox, there is no microphone button. Brave has the button but blocks the speech service, so the fan is told to try Chrome. Typing always works. The browser may send the audio to its own speech service, and a line under the box says so while it listens.
+
+Code: `client/src/hooks/use-voice.ts` and `use-read-aloud.ts`.
+
 ## Offline
 - **The page's own files** (code, Latin fonts, pictures, about 1.1 MB) are stored by a small service worker, `client/sw.js`. Pages are loaded from the internet first, so a new deploy shows at once. The stored page is used when that fails, takes over 4 s or returns an error.
 - **The last match** (its balls and the innings summary, about 125 KB) is saved in `localStorage` every 5 s. Chat and leaderboard are not saved, because they hold other fans' names.
@@ -245,6 +255,7 @@ A first visit needs the internet. `npm run dev` has no service worker. To try it
 | **Commentary one over ahead** | One AI request instead of about six, so the free quota lasts | Works only because the match is simulated |
 | **Free AI models with fallbacks in code** | Costs nothing, and every feature still works when no model answers | Template lines sound less lively |
 | **Moderation before a message is shown** | Nobody sees the abuse, not even for a second | Sending can take up to about 1.5 s longer, and a harmless message is blocked now and then |
+| **The browser's own speech recognition**, not a speech service on our server | Free, and no audio reaches our server | Not in every browser, and how well it hears is up to the browser |
 | **Login token for 7 days in `localStorage`** | Simple, and a reload doesn't log the fan out | It can't be recalled one by one, and a script injected into the page could read it. The security headers limit that |
 | **Every ball kept forever** | Any `since` works, and every number can be checked | About 35,000 rows a day. A real product would archive old matches |
 

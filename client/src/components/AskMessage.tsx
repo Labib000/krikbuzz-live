@@ -1,11 +1,19 @@
-import { ChevronDown, CircleAlert, RotateCcw } from 'lucide-react'
+import { ChevronDown, CircleAlert, RotateCcw, Square, Volume2 } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { AskItem } from '@/hooks/use-ask'
 import { cn } from '@/lib/utils'
 
+interface Props {
+  item: AskItem
+  onRetry: () => void
+  isReading: boolean
+  /** Starts or stops reading the answer aloud. Missing if there is nothing to listen to. */
+  onListen?: () => void
+}
+
 /** One question on the right, and its answer on the left. */
-export function AskMessage({ item, onRetry }: { item: AskItem; onRetry: () => void }) {
+export function AskMessage({ item, onRetry, isReading, onListen }: Props) {
   const { question, reply, error } = item
   return (
     <>
@@ -16,10 +24,24 @@ export function AskMessage({ item, onRetry }: { item: AskItem; onRetry: () => vo
         </p>
       </div>
       <div className="mt-4">
-        <p className="mb-1.5 flex items-center gap-2 font-display text-xs leading-5 font-semibold">
-          <img src="/favicon.svg" alt="" width="20" height="20" className="size-5" />
-          Krikbuzz
-        </p>
+        <div className="mb-1.5 flex h-5 items-center justify-between gap-3 text-xs leading-5 font-semibold">
+          <p className="flex items-center gap-2 font-display">
+            <img src="/favicon.svg" alt="" width="20" height="20" className="size-5" />
+            Krikbuzz
+          </p>
+          {onListen && (
+            <button
+              type="button"
+              onClick={onListen}
+              // Looks small, but the invisible ::after keeps the area you can tap 44px high.
+              className="relative flex items-center gap-1.5 rounded-md px-1 after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline [&_svg]:size-4"
+            >
+              {isReading ? <Square aria-hidden="true" className="fill-current p-0.5" /> : <Volume2 aria-hidden="true" />}
+              {isReading ? 'Stop' : 'Listen'}
+              <span className="sr-only"> {isReading ? 'reading' : 'to the answer'}</span>
+            </button>
+          )}
+        </div>
         {/* The key starts the entrance again when the dots become an answer. */}
         <div key={reply ? 'reply' : error ? 'error' : 'waiting'} className="animate-in duration-200 fade-in slide-in-from-bottom-1">
           {reply && (

@@ -9,6 +9,8 @@
 
 The server tests use a real Postgres and Redis, so locks and unique keys are really tested. The AI is always a fake one: the tests never spend quota and never fail because a model had a bad day.
 
+**Voice Ask** was played through in Chromium, WebKit (the engine of Safari) and Firefox with a pretend microphone and voice: a blocked microphone, silence, a browser that never answers, a double tap, changing the section or browser tab while listening, waiting or reading, and asking again after an error. These runs are not part of `npm test`, and they can't show how well a real browser hears.
+
 ## Load tests
 Two tools, for two questions:
 - **Does every fan get every ball?** `npm run load-test -w server`, our own script: 50 fans, 10 of them losing the connection.

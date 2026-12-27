@@ -1,11 +1,12 @@
 import { ASK_MAX_LENGTH, type BallMessage } from '@krikbuzz/shared'
-import { Gauge, History, SendHorizontal, Swords, Target, Trophy, Users, Zap } from 'lucide-react'
+import { CircleAlert, Gauge, History, Mic, SendHorizontal, Square, Swords, Target, Trophy, Users, Zap } from 'lucide-react'
 import { type FormEvent, useEffect, useLayoutEffect, useRef } from 'react'
 import { AskMessage } from '@/components/AskMessage'
 import { Panel } from '@/components/Panel'
 import { type Suggestion, SuggestionRow } from '@/components/SuggestionRow'
 import { Button } from '@/components/ui/button'
 import type { Ask } from '@/hooks/use-ask'
+import { canListen, useVoice } from '@/hooks/use-voice'
 import { cn } from '@/lib/utils'
 
 const IN_A_CHASE: Suggestion = { text: 'How many runs are needed?', icon: Target }
@@ -36,9 +37,19 @@ function suggestionsFor(lastBall: BallMessage | undefined): Suggestion[] {
   return [isChase ? IN_A_CHASE : SETTING_A_TARGET, ...ALWAYS, ...(hasFinishedOver ? [AFTER_AN_OVER] : [])]
 }
 
+interface Props {
+  ask: Ask
+  lastBall: BallMessage | undefined
+  /** False while another tab is open. */
+  isOpen: boolean
+}
+
 /** A conversation about the match, answered from the stored balls. */
-export function AskPanel({ ask: { items, text, setText, waiting, ask, retry, clear }, lastBall }: { ask: Ask; lastBall: BallMessage | undefined }) {
+export function AskPanel({ ask: conversation, lastBall, isOpen }: Props) {
+  const { items, text, setText, waiting, ask, retry, clear, canRead, readingId, readAloud, stopReading } = conversation
   const log = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const voice = useVoice((question) => ask(question, true))
   const isEmpty = items.length === 0
 
   const all = suggestionsFor(lastBall)
@@ -53,6 +64,20 @@ export function AskPanel({ ask: { items, text, setText, waiting, ask, retry, cle
   }
   // Before the browser paints, so the list doesn't flicker.
   useLayoutEffect(showNewest, [items])
+
+  // Long speech: show the newest words, not the first ones.
+  useLayoutEffect(() => {
+    if (voice.heard) input.current!.scrollLeft = input.current!.scrollWidth
+  }, [voice.heard])
+
+  // Nobody expects an open microphone or a voice from a tab they have left.
+  useEffect(() => {
+    if (isOpen) return
+    voice.cancel()
+    stopReading()
+    // Only when the tab changes. The two functions are new on every draw, but always do the same.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen])
 
   // In a hidden tab the list has no height and loses its place. Find it again when it appears.
   useEffect(() => {
@@ -69,16 +94,27 @@ export function AskPanel({ ask: { items, text, setText, waiting, ask, retry, cle
   /** For buttons that disappear when pressed: gives the keyboard a place to continue from. */
   function thenFocusLog(action: () => void) {
     if (waiting && action !== clear) return
+    voice.cancel()
     action()
     log.current?.focus({ preventScroll: true })
   }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
+    // The box shows the spoken words now, so "send" means: I'm done speaking.
+    if (voice.listening) return voice.stop()
     const question = text.trim()
     if (waiting || !question) return
     setText('')
+    voice.cancel()
     ask(question)
+  }
+
+  function toggleMicrophone() {
+    if (voice.listening) return voice.stop()
+    if (waiting) return
+    stopReading() // Or the microphone would hear our own voice.
+    voice.start()
   }
 
   return (
@@ -128,7 +164,12 @@ export function AskPanel({ ask: { items, text, setText, waiting, ask, retry, cle
           <ul className="grid grid-cols-1 gap-6">
             {items.map((item) => (
               <li key={item.id}>
-                <AskMessage item={item} onRetry={() => thenFocusLog(() => retry(item))} />
+                <AskMessage
+                  item={item}
+                  onRetry={() => thenFocusLog(() => retry(item))}
+                  isReading={item.id === readingId}
+                  onListen={item.byVoice && item.reply && canRead ? () => (item.id === readingId ? stopReading() : readAloud(item)) : undefined}
+                />
               </li>
             ))}
           </ul>
@@ -143,29 +184,50 @@ export function AskPanel({ ask: { items, text, setText, waiting, ask, retry, cle
           className="flex items-center rounded-full border border-input bg-background p-0.5 pl-3 has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring"
         >
           <input
+            ref={input}
             aria-label="Your question about the match"
             aria-describedby="ask-hint"
-            placeholder="Ask about this match"
-            value={text}
+            placeholder={voice.listening ? 'Listening…' : 'Ask a question'}
+            value={voice.listening ? voice.heard : text}
+            readOnly={voice.listening}
             onChange={(event) => setText(event.target.value)}
             maxLength={ASK_MAX_LENGTH}
             autoComplete="off"
             enterKeyHint="send"
             className="h-11 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-muted-foreground"
           />
+          {canListen && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={voice.listening ? 'Stop listening' : 'Ask with your voice'}
+              aria-disabled={waiting}
+              onClick={toggleMicrophone}
+              type="button"
+              className={cn(
+                'relative shrink-0 rounded-full aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent',
+                voice.listening && 'bg-wicket text-wicket-foreground hover:bg-wicket hover:text-wicket-foreground',
+              )}
+            >
+              {voice.listening && <span className="absolute inset-1 animate-ping rounded-full bg-wicket/40 motion-reduce:hidden" />}
+              {voice.listening ? <Square className="relative fill-current" /> : <Mic className="size-5" />}
+            </Button>
+          )}
           <Button
             type="submit"
             size="icon"
             aria-label="Ask"
             // Not `disabled`: that would throw the keyboard focus off the button while we wait.
-            aria-disabled={waiting || !text.trim()}
+            aria-disabled={waiting || !(voice.listening ? voice.heard : text.trim())}
             className="shrink-0 rounded-full transition-colors aria-disabled:bg-muted aria-disabled:text-muted-foreground"
           >
             <SendHorizontal />
           </Button>
         </form>
-        <p id="ask-hint" className="mt-2 px-2 text-xs text-muted-foreground">
-          Answers use only this simulated match.
+        {/* role="status" makes screen readers read out what changes here. */}
+        <p id="ask-hint" role="status" className={cn('mt-2 flex items-center gap-1 px-2 text-xs text-muted-foreground', voice.problem && 'text-destructive-foreground')}>
+          {voice.problem && <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />}
+          {voice.problem ?? (voice.listening ? 'Your browser’s speech service listens.' : 'Answers use only this simulated match.')}
         </p>
       </div>
     </Panel>
