@@ -117,7 +117,7 @@ GitHub Actions type-checks, lints, tests and builds every push ([checks.yml](.gi
 
 | Test | Result |
 |---|---|
-| 50 fans on the live site, 10 of them reconnecting | Every ball, in order, for 50 of 50 fans in all five runs. Median delay 40 to 81 ms. Three runs stayed under 1 s, two didn't, [most likely because of the Wi-Fi](docs/TESTING.md#tests-on-the-live-site) |
+| 50 fans on the live site, 10 of them reconnecting | Every ball, in order, for 50 of 50 fans in all nine runs. Median delay 40 to 106 ms. Five runs stayed under 1 s, including both on a phone hotspot. Four on Wi-Fi didn't, [most likely because of that Wi-Fi](docs/TESTING.md#tests-on-the-live-site) |
 | Two servers, one stopped and one crashed | No ball lost |
 | Up to 5,000 fans on one laptop | The limit was about 3,500 fans |
 
@@ -140,7 +140,7 @@ GitHub Actions type-checks, lints, tests and builds every push ([checks.yml](.gi
 | **AI answers** | The model only picks and phrases facts, and code checks every number. I noticed an answer that was one run behind the live score, so each answer now says which moment it belongs to | Trick questions, on the live site too |
 | **Chat** | Rate limit in Redis, a word list first, then AI. If no model answers, a stricter word list decides | Abuse, too many messages, AI switched off |
 | **Security** | The role is read from the database on every request. An admin can't change a score, delete a user or make another admin | Visitor 401, fan 403, signup asking for the admin role |
-| **Hosting** | Railway in Singapore: one service for site, API and WebSocket, within a budget of $5 to $6 | Load test from India, median delay 40 to 81 ms |
+| **Hosting** | Railway in Singapore: one service for site, API and WebSocket, within a budget of $5 to $6 | Load test from India, median delay 40 to 106 ms |
 | **Load** | k6 for a match day, Prometheus and Grafana to see what gives way first | Up to 5,000 fans on one laptop, the limit was about 3,500 |
 
 **Limits I ran into:** in my setup, GLM and Kimi couldn't read pictures, so screenshots went to Claude. AI also makes mistakes, so changes had to pass type checks and tests, and GitHub Actions repeats them on every push.

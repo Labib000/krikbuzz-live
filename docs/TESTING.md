@@ -31,7 +31,7 @@ No ball was missing in any of them. **What gave way first was saving predictions
 Measured on 25 Dec on one laptop (12 cores), with one server, the database and the fans all on it, and about 100,000 balls stored. So the numbers show where the weak spot is, not what the live site can carry.
 
 ### Tests on the live site
-`npm run load-test` against https://krikbuzz.labibalam.in, from a laptop on Wi-Fi in India to the server in Singapore. All 50 fans got every ball once and in order in every run.
+`npm run load-test` against https://krikbuzz.labibalam.in, from a laptop in India to the server in Singapore, on Wi-Fi unless the table says otherwise. All 50 fans got every ball once and in order in every run.
 
 | Run | Median delay | Slowest ball | Under 1 s |
 |---|---|---|---|
@@ -40,12 +40,20 @@ Measured on 25 Dec on one laptop (12 cores), with one server, the database and t
 | 25 Dec, 2 | 81 ms | 1,614 ms | No |
 | 25 Dec, 3 | 40 ms | 520 ms | Yes |
 | 25 Dec, 4 | 48 ms | 775 ms | Yes |
+| 27 Dec, 1 | 106 ms | 1,433 ms | No |
+| 27 Dec, 2 | 101 ms | 10,348 ms | No |
+| 27 Dec, 3, phone hotspot | 55 ms | 426 ms | Yes |
+| 27 Dec, 4, phone hotspot | 49 ms | 325 ms | Yes |
 
-**Why two runs were too slow:** most likely the laptop's Wi-Fi. In a separate measurement, each late ball had already reached other fans within 0.3 s, so the server had sent it on time. Connections to an unrelated server stalled in the same minute, and the Wi-Fi lost 11% of its packets during runs 3 and 4.
+The first three runs on 27 December used a copy of the script that also recorded the quickest fan for each ball.
 
-Also checked there on 25 December, all as expected:
+**Why four runs were too slow:** most likely the laptop's Wi-Fi.
+- **25 December:** in a separate measurement, each late ball had already reached other fans within 0.3 s, so the server had sent it on time. Connections to an unrelated server stalled in the same minute, and the Wi-Fi lost 11% of its packets during runs 3 and 4.
+- **27 December:** in run 2 the balls stalled for 9.2 s, and a ping to an unrelated server stalled for 9.3 s in the same minute. The Wi-Fi lost 14% of its packets. On a phone hotspot, which lost none, both runs passed.
+
+Also checked there on 25 and 27 December, all as expected:
 - **Accounts:** signup, login, and a signup that asks for the admin role (it still becomes a fan). Admin routes answer 401 to a visitor and 403 to a fan.
-- **Match:** 400 balls in a row, never more than 2.6 s apart while the server was running.
+- **Match:** the score, overs and run rate of 700 balls in a row, recounted from the raw balls. 400 balls in a row, never more than 2.6 s apart while the server was running.
 - **Predictions:** accepted, refused twice for the same over, locked once the over started, scored correctly after it.
 - **Chat:** delivered live, abuse blocked with 422 by the word list and by AI, 429 after too many messages.
 - **AI:** commentary, the innings summary, and Ask the match, which refused questions the match data can't answer.
