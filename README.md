@@ -88,6 +88,8 @@ npm run dev               # server on :4000, client on :5173
 ```
 Open http://localhost:5173. The database tables, the match, the admin and the demo fan are created by themselves.
 
+The demo fan has the same login as on the live site. The local admin is `admin@krikbuzz.local` with the password `change-me`, both from `.env`.
+
 [`.env.example`](.env.example) works as it is. These are the values worth knowing:
 
 | Variable | What it is for |

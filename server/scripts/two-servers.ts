@@ -167,7 +167,8 @@ async function main() {
   check(soFar >= 5 && everyone.every((fan) => fan.hasEveryBallUpTo(soFar)), `fans on both servers have all ${soFar} balls`);
 
   console.log('\n3. One account, used on both servers');
-  const signup = await post(`${a.url}/api/auth/signup`, { email: 'fan@example.com', password: 'secret1', name: 'Fan' });
+  // Not fan@example.com: every server creates that demo account at its start.
+  const signup = await post(`${a.url}/api/auth/signup`, { email: 'two-servers@example.com', password: 'secret1', name: 'Fan' });
   const { token } = signup.body as AuthResponse;
   const me = await fetch(`${b.url}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
   check(signup.status === 201 && me.status === 200, 'a login from A works on B');

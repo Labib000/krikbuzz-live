@@ -44,8 +44,9 @@ export function Sidebar({ menu, banned }: { menu: MenuState; banned: number }) {
 
 export function SiteLink({ small = false }: { small?: boolean }) {
   return (
-    <Link to="/" aria-label="Krikbuzz Live, to the live match" className="flex min-h-11 min-w-11 items-center justify-center rounded-sm">
-      {small ? <img src="/favicon.svg" alt="" className="size-8" /> : <Logo />}
+    <Link to="/" className="flex min-h-11 min-w-11 items-center justify-center rounded-sm">
+      {small ? <img src="/favicon.svg" alt="Krikbuzz Live" className="size-8" /> : <Logo />}
+      <span className="sr-only">, to the live match</span>
     </Link>
   )
 }
